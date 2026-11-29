@@ -39,7 +39,15 @@ export interface MigActor {
 }
 const STAGES: MigStage[] = ["operator", "tax_daroga", "city_manager"];
 export const STAGE_LABEL: Record<MigStage, string> = { operator: "Operator", tax_daroga: "Tax Daroga", city_manager: "City Manager" };
-const APPROVAL_VIEW_ROLES = ["operator", "tax_daroga", "city_manager", "commissioner", "deputy_commissioner"];
+const APPROVAL_VIEW_ROLES = [
+  "operator",
+  "tax_daroga",
+  "city_manager",
+  "commissioner",
+  "deputy_commissioner",
+  "agency_project_manager",
+  "agency_team_leader",
+];
 /** The step this login works at (null: the Commissioner - any step - or view only). */
 const myStage = (a: MigActor): MigStage | null => ((STAGES as string[]).includes(a.role) ? (a.role as MigStage) : null);
 function assertApprovalView(a: MigActor) {

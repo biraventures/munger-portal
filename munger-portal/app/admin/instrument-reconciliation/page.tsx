@@ -9,7 +9,7 @@ import { describePaymentDetails, reconciliationRule } from "@/lib/payment-modes"
 
 const RECONCILE_MODES = ["Card", "UPI", "Online Banking", "Cheque", "Demand Draft"];
 
-const ALLOWED = ["agency_project_manager", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"];
+const ALLOWED = ["agency_project_manager", "agency_team_leader", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"];
 const inputClass = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-nnm-blue";
 
 const STATUS_LABEL: Record<InstrumentStatus, string> = {

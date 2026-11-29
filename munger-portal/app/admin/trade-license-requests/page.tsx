@@ -23,16 +23,18 @@ export default function TradeLicenseRequestsPage() {
   const admin = useAdminGuard();
   const [status, setStatus] = useState<TradeLicenseApplicationStatus | "all">("pending");
   const [myStageOnly, setMyStageOnly] = useState(true);
+  // No desk in this chain (agency's Project Manager / Team Leader, Agency Operator): see every application.
+  const viewOnly = !!admin && ["agency_project_manager", "agency_team_leader", "agency_operator"].includes(admin.role);
   const [applications, setApplications] = useState<TradeLicenseApplicationSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!admin) return;
     setApplications(null);
-    fetchTradeLicenseApplications({ status: status === "all" ? undefined : status, myStage: myStageOnly })
+    fetchTradeLicenseApplications({ status: status === "all" ? undefined : status, myStage: myStageOnly && !viewOnly })
       .then((r) => setApplications(r.applications))
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load applications."));
-  }, [admin, status, myStageOnly]);
+  }, [admin, status, myStageOnly, viewOnly]);
 
   if (!admin) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Loading…</div>;
@@ -62,6 +64,7 @@ export default function TradeLicenseRequestsPage() {
               </button>
             ))}
           </div>
+          {!viewOnly && (
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input
               type="checkbox"
@@ -71,6 +74,7 @@ export default function TradeLicenseRequestsPage() {
             />
             Only show applications at my desk
           </label>
+          )}
         </div>
 
         {error && (

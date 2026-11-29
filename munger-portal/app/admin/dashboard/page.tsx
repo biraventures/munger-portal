@@ -59,6 +59,7 @@ import {
   fetchDashboardShopApplicationsAdmin,
   fetchDashboardTradeLicenseApplicationsAdmin,
   fetchDashboardTradeLicensesIssuedAdmin,
+  fetchInstrumentCounts,
 } from "@/lib/admin-api";
 import { fetchShopAgreementRequests, fetchRentalApplications } from "@/lib/admin-shop-api";
 import { fetchTradeLicenseApplications } from "@/lib/admin-trade-license-api";
@@ -78,6 +79,8 @@ export default function AdminDashboardPage() {
   const [myDiscrepancyPendingCount, setMyDiscrepancyPendingCount] = useState<number | null>(null);
   const [solidWastePendingCount, setSolidWastePendingCount] = useState<number | null>(null);
   const [migPending, setMigPending] = useState<number | null>(null);
+  // Payment reconciliation waiting: for the Project Manager (pending), the Tax Daroga (verified by the PM), the Team Leader (both).
+  const [reconWaiting, setReconWaiting] = useState<number | null>(null);
   const [tlRemovals, setTlRemovals] = useState<number | null>(null);
   const [tlPrint, setTlPrint] = useState<{ toPrint: number; secondNotices: number; legalActionDue: number } | null>(null);
   const [ciCounts, setCiCounts] = useState<{ open: number; notice_issued: number; removals: number } | null>(null);
@@ -121,6 +124,13 @@ export default function AdminDashboardPage() {
       fetchTlRemovalCount()
         .then(setTlRemovals)
         .catch(() => setTlRemovals(null));
+    }
+    if (["agency_project_manager", "agency_team_leader", "tax_daroga"].includes(admin.role)) {
+      fetchInstrumentCounts()
+        .then((c) =>
+          setReconWaiting(admin.role === "agency_project_manager" ? c.pending : admin.role === "tax_daroga" ? c.pmVerified : c.pending + c.pmVerified),
+        )
+        .catch(() => setReconWaiting(null));
     }
     if (["tax_daroga", "city_manager", "commissioner", "deputy_commissioner"].includes(admin.role)) {
       setMigOperatorLogin(false);
@@ -228,7 +238,8 @@ export default function AdminDashboardPage() {
   const showAgencyNotices = admin.role === "agency_team_leader";
   const showDuesReport = ["agency_team_leader", "agency_project_manager", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner"].includes(admin.role);
   const showBulkReceipts = ["tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role);
-  const showInstrumentReconciliation = ["agency_project_manager", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role);
+  // (The agency's Project Manager / Team Leader find it in their Monitoring group.)
+  const showInstrumentReconciliation = ["tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role);
   const showUnsurveyedHouseEntry = admin.role === "tax_collector";
   // Old Records (MIG) approvals: Tax Daroga / City Manager act at their step (red when records wait), Commissioner / DMC see all.
   const showMigApprovals = ["tax_daroga", "city_manager", "commissioner", "deputy_commissioner"].includes(admin.role);
@@ -435,6 +446,55 @@ export default function AdminDashboardPage() {
           </>
         )}
 
+        {isAgencyRole && (
+          <>
+            <h2 className={groupHeadingClass}>Monitoring</h2>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <DashboardGroup
+                id="agency-monitoring"
+                title="Monitoring"
+                description="Discrepancy reports, new holding requests, MIG holdings, trade licence applications, notices and payment reconciliation - with their status."
+                icon={<ClipboardCheck className="h-6 w-6" strokeWidth={1.8} />}
+                highlight={(reconWaiting ?? 0) > 0}
+              >
+                <Link href="/admin/instrument-reconciliation" className={deskCardClass(reconWaiting)}>
+                  <span className={deskIconWrapClass(reconWaiting)}>
+                    <Landmark className="h-6 w-6" strokeWidth={1.8} />
+                  </span>
+                  <h3 className="mb-1.5 text-base font-semibold text-slate-900">
+                    Payment Reconciliation{reconWaiting ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{reconWaiting}</span> : null}
+                  </h3>
+                  <p className="text-sm text-slate-500">
+                    {admin.role === "agency_project_manager"
+                      ? "Card, UPI, online banking, cheque and DD collections waiting for you to verify the bank credit."
+                      : "Card, UPI, online banking, cheque and DD collections still to be reconciled (Project Manager, then Tax Daroga)."}
+                  </p>
+                </Link>
+                {[
+                  ["/admin/property-discrepancy-requests", "Property Discrepancies", "Every discrepancy reported and where it is in the approval chain.", AlertTriangle],
+                  ["/admin/new-holding-requests", "New Holding Requests", "Public requests for new holdings and their status.", Home],
+                  ["/admin/mig-records", "Old Records (MIG)", "Old holdings at each step - operator, Tax Daroga, City Manager, field entry - with counts.", ClipboardList],
+                  ["/admin/trade-license-requests", "Trade Licence Applications", "Applications and their status (ID numbers masked).", FileText],
+                  ["/admin/collection-issues", "Collection Issue Notices", "Collection issues reported, notices issued and their status.", FileWarning],
+                  ["/admin/tl-notices", "Trade Licence Notices", "Trade licence notices issued, receiving copies and their status.", FileWarning],
+                  ["/admin/notice-reports", "Demand Notice Reports", "Demand notices generated, served and outstanding.", FileWarning],
+                ].map(([href, title, text, Icon]) => {
+                  const I = Icon as typeof Home;
+                  return (
+                    <Link key={href as string} href={href as string} className={cardClass}>
+                      <span className={iconWrapClass}>
+                        <I className="h-6 w-6" strokeWidth={1.8} />
+                      </span>
+                      <h3 className="mb-1.5 text-base font-semibold text-slate-900">{title as string}</h3>
+                      <p className="text-sm text-slate-500">{text as string}</p>
+                    </Link>
+                  );
+                })}
+              </DashboardGroup>
+            </div>
+          </>
+        )}
+
         {showTlNotices && (
           <>
             <h2 className={groupHeadingClass}>Trade Licence Field Check</h2>
@@ -552,7 +612,7 @@ export default function AdminDashboardPage() {
                 )}
               </DashboardGroup>
 
-              <DashboardGroup id="collection" title="Collection" description="Field collection receipts, payment reconciliation, collection &amp; field reports, collection issues and holdings collected on a day." icon={<Landmark className="h-6 w-6" strokeWidth={1.8} />} highlight={showCollectionIssues && (ciDesk ?? 0) > 0}>
+              <DashboardGroup id="collection" title="Collection" description="Field collection receipts, payment reconciliation, collection &amp; field reports, collection issues and holdings collected on a day." icon={<Landmark className="h-6 w-6" strokeWidth={1.8} />} highlight={(showCollectionIssues && (ciDesk ?? 0) > 0) || (showInstrumentReconciliation && (reconWaiting ?? 0) > 0)}>
                 {showBulkReceipts && (
                   <Link href="/admin/bulk-receipts" className={cardClass}>
                     <span className={iconWrapClass}>
@@ -563,11 +623,13 @@ export default function AdminDashboardPage() {
                   </Link>
                 )}
                 {showInstrumentReconciliation && (
-                  <Link href="/admin/instrument-reconciliation" className={cardClass}>
-                    <span className={iconWrapClass}>
+                  <Link href="/admin/instrument-reconciliation" className={deskCardClass(reconWaiting)}>
+                    <span className={deskIconWrapClass(reconWaiting)}>
                       <Landmark className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Payment Reconciliation</h3>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">
+                      Payment Reconciliation{reconWaiting ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{reconWaiting}</span> : null}
+                    </h3>
                     <p className="text-sm text-slate-500">Reconcile card, UPI, online banking, cheque and DD collections with the bank credit, or mark them bounced.</p>
                   </Link>
                 )}

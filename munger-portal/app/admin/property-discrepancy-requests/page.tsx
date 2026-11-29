@@ -15,7 +15,8 @@ const STATUS_TABS: { value: "pending" | "approved" | "rejected" | "all"; label: 
   { value: "all", label: "All" },
 ];
 
-const DISCREPANCY_CHAIN_ROLES = ["tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner"];
+// The agency's Project Manager / Team Leader watch the reports and their status (view only).
+const DISCREPANCY_CHAIN_ROLES = ["tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner", "agency_project_manager", "agency_team_leader"];
 
 function StatusBadge({ request }: { request: PropertyDiscrepancyRequest }) {
   if (request.status === "approved") {
@@ -39,6 +40,8 @@ export default function PropertyDiscrepancyRequestsPage() {
   const admin = useAdminGuard();
   const [status, setStatus] = useState<"pending" | "approved" | "rejected" | "all">("pending");
   const [myStageOnly, setMyStageOnly] = useState(true);
+  // The agency's Project Manager / Team Leader have no desk in this chain - they see everything.
+  const viewOnly = !!admin && ["agency_project_manager", "agency_team_leader"].includes(admin.role);
   const [requests, setRequests] = useState<PropertyDiscrepancyRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageCounts, setStageCounts] = useState<DashboardSummary["propertyDiscrepancies"]["byStage"] | null>(null);
@@ -46,10 +49,10 @@ export default function PropertyDiscrepancyRequestsPage() {
   useEffect(() => {
     if (!admin || !DISCREPANCY_CHAIN_ROLES.includes(admin.role)) return;
     setRequests(null);
-    fetchDiscrepancyRequests({ status: status === "all" ? undefined : status, myStage: myStageOnly })
+    fetchDiscrepancyRequests({ status: status === "all" ? undefined : status, myStage: myStageOnly && !viewOnly })
       .then((r) => setRequests(r.requests))
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load discrepancy requests."));
-  }, [admin, status, myStageOnly]);
+  }, [admin, status, myStageOnly, viewOnly]);
 
   useEffect(() => {
     if (!admin || !DISCREPANCY_CHAIN_ROLES.includes(admin.role)) return;
@@ -115,10 +118,10 @@ export default function PropertyDiscrepancyRequestsPage() {
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
+          {!viewOnly && <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={myStageOnly} onChange={(e) => setMyStageOnly(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
             Only show requests at my desk
-          </label>
+          </label>}
         </div>
 
         {error && (

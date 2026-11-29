@@ -35,6 +35,7 @@ import {
   getBulkReceiptCollectors,
   getBulkReceipts,
   getInstruments,
+  getInstrumentCounts,
   postBounceInstrument,
   postPmVerifyInstrument,
   postReconcileInstrument,
@@ -410,10 +411,18 @@ adminRouter.post("/change-requests/:id/revert", requireMutationChainRole, postRe
 // 076) plus commissioner, who can see (but isn't a required stage
 // for) every approval queue in this system.
 const requireDiscrepancyChainRole = requireAdminRole("tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner");
-adminRouter.get("/property-discrepancy-requests", requireDiscrepancyChainRole, getDiscrepancyRequests);
+// The agency's Project Manager / Team Leader watch every report and its status (view only).
+adminRouter.get(
+  "/property-discrepancy-requests",
+  requireAdminRole("tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner", "agency_project_manager", "agency_team_leader"),
+  getDiscrepancyRequests,
+);
 adminRouter.get("/property-discrepancy-requests/mine", requireAdminRole("tax_collector", "mig_surveyor"), getMyDiscrepancyRequests);
 // The officer who entered a report (Tax Collector / MIG Surveyor) may open it too - checked in the controller.
-const requireDiscrepancyViewer = requireAdminRole("tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner", "tax_collector", "mig_surveyor");
+const requireDiscrepancyViewer = requireAdminRole(
+  "tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner", "tax_collector", "mig_surveyor",
+  "agency_project_manager", "agency_team_leader",
+);
 adminRouter.get("/property-discrepancy-requests/:id", requireDiscrepancyViewer, getDiscrepancyRequestById);
 adminRouter.get("/property-discrepancy-requests/:id/photo/:kind", requireDiscrepancyViewer, getDiscrepancyPhoto);
 adminRouter.post("/property-discrepancy-requests/:id/approve", requireDiscrepancyChainRole, postApproveDiscrepancyRequest);
@@ -805,8 +814,14 @@ adminRouter.get("/bulk-receipts/collectors", requireBulkReceiptRole, getBulkRece
 adminRouter.get("/bulk-receipts", requireBulkReceiptRole, getBulkReceipts);
 adminRouter.get(
   "/instrument-reconciliation",
-  requireAdminRole("agency_project_manager", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"),
+  requireAdminRole("agency_project_manager", "agency_team_leader", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"),
   getInstruments,
+);
+// Red count on the dashboard card: waiting for the Project Manager / for the Tax Daroga.
+adminRouter.get(
+  "/instrument-reconciliation/count",
+  requireAdminRole("agency_project_manager", "agency_team_leader", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"),
+  getInstrumentCounts,
 );
 adminRouter.post("/instrument-reconciliation/:receiptNo/pm-verify", requireAdminRole("agency_project_manager"), postPmVerifyInstrument);
 adminRouter.post("/instrument-reconciliation/:receiptNo/reconcile", requireAdminRole("tax_daroga"), postReconcileInstrument);
@@ -857,9 +872,14 @@ const requireNewHoldingRole = requireAdminRole(
   "commissioner",
   "city_manager",
 );
-adminRouter.get("/new-holding-requests", requireNewHoldingRole, getNewHoldingRequests);
+// ... and the agency's Project Manager / Team Leader see the requests and their status (not the documents).
+const requireNewHoldingView = requireAdminRole(
+  "tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "deputy_commissioner", "commissioner", "city_manager",
+  "agency_project_manager", "agency_team_leader",
+);
+adminRouter.get("/new-holding-requests", requireNewHoldingView, getNewHoldingRequests);
 adminRouter.get("/new-holding-requests/pending-count", requireNewHoldingRole, getNewHoldingPendingCount);
-adminRouter.get("/new-holding-requests/:id", requireNewHoldingRole, getNewHoldingRequest);
+adminRouter.get("/new-holding-requests/:id", requireNewHoldingView, getNewHoldingRequest);
 adminRouter.get("/new-holding-requests/:id/documents/:docId/file", requireNewHoldingRole, getNewHoldingRequestDocument);
 adminRouter.post("/new-holding-requests/:id/assign", requireAdminRole("tax_daroga"), postNewHoldingAssign);
 adminRouter.post("/new-holding-requests/:id/field-report", requireAdminRole("tax_surveyor"), postNewHoldingFieldReport);
@@ -884,6 +904,8 @@ const requireTlViewRole = requireAdminRole(
   "commissioner",
   "stall_prabhari",
   "agency_operator",
+  "agency_project_manager",
+  "agency_team_leader",
 );
 adminRouter.post("/tl-survey", requireAdminRole("tax_collector"), postTlSurvey);
 adminRouter.get("/tl-surveys", requireTlViewRole, getTlSurveys);
@@ -920,7 +942,11 @@ adminRouter.post(
 adminRouter.post("/tl-notices/:id/receiving/remove-decision", requireAdminRole("deputy_commissioner"), postTlReceivingRemovalDecision);
 
 adminRouter.get("/collection-issues/mine", requireAdminRole("tax_collector"), listMyCollectionIssues);
-adminRouter.get("/collection-issues", requireAdminRole("tax_daroga", "commissioner", "city_manager", "deputy_commissioner"), listAllCollectionIssues);
+adminRouter.get(
+  "/collection-issues",
+  requireAdminRole("tax_daroga", "commissioner", "city_manager", "deputy_commissioner", "agency_project_manager", "agency_team_leader"),
+  listAllCollectionIssues,
+);
 adminRouter.get(
   "/collection-issues/counts",
   requireAdminRole("tax_daroga", "commissioner", "city_manager", "deputy_commissioner"),
@@ -995,6 +1021,8 @@ const requireTlApplicationRead = requireAdminRole(
   "city_manager",
   "stall_prabhari",
   "agency_operator",
+  "agency_project_manager",
+  "agency_team_leader",
 );
 // Trade licence approvals: the Stall Prabhari (also the Trade Licence Nodal) -> City Manager -> DMC; the stage itself is
 // checked in the service.

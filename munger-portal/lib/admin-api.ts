@@ -2552,3 +2552,10 @@ export async function discardMigratedReviewRow(id: string, note: string): Promis
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || "Could not discard this row.");
 }
+
+/** Collections still to be reconciled: with the Project Manager (pending) and with the Tax Daroga (pmVerified). */
+export async function fetchInstrumentCounts(): Promise<{ pending: number; pmVerified: number }> {
+  const res = await fetch(`${API_BASE_URL}/admin/instrument-reconciliation/count`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the reconciliation count.");
+  return res.json();
+}

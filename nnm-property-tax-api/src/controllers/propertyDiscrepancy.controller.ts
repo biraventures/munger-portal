@@ -114,7 +114,8 @@ const idParamSchema = z.object({ id: z.coerce.number().int().positive() });
 
 /** GET /api/v1/admin/property-discrepancy-requests/:id */
 /** Officers of the approval chain see every report; a Tax Collector / MIG Surveyor only the ones he entered. */
-const CHAIN_ROLES = ["tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner"];
+const CHAIN_ROLES = ["tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner", "agency_project_manager", "agency_team_leader"];
+const AGENCY_VIEWERS = ["agency_project_manager", "agency_team_leader"];
 function assertMayView(req: Request, request: { reported_by_username: string }) {
   if (!req.admin) throw new ApiError(401, "Please log in again.");
   if (!CHAIN_ROLES.includes(req.admin.role) && request.reported_by_username !== req.admin.username)
@@ -226,6 +227,7 @@ export const getDiscrepancyPhoto = asyncHandler(async (req: Request, res: Respon
   if (!parsed.success) throw ApiError.badRequest("Invalid discrepancy request id or photo kind");
   const { request } = await getDiscrepancyRequestDetail(parsed.data.id);
   assertMayView(req, request);
+  if (parsed.data.kind === "aadhaar" && AGENCY_VIEWERS.includes(req.admin!.role)) throw new ApiError(403, "The Aadhaar photo is not shown to the agency.");
   const photoPath = request[PHOTO_KIND_FIELD[parsed.data.kind]];
   if (!photoPath) throw ApiError.notFound("No photo of that kind was attached to this report.");
 

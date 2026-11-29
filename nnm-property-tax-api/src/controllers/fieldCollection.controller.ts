@@ -3,7 +3,7 @@ import { z } from "zod";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 import { listCollectorsForDate, listReceiptsForBulkPrint } from "../services/bulkReceipt.service";
-import { bounceInstrument, listInstruments, pmVerifyInstrument, reconcileInstrument } from "../services/instrumentReconciliation.service";
+import { bounceInstrument, listInstruments, instrumentCounts, pmVerifyInstrument, reconcileInstrument } from "../services/instrumentReconciliation.service";
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates must be YYYY-MM-DD.");
 
@@ -28,6 +28,11 @@ export const getInstruments = asyncHandler(async (req: Request, res: Response) =
     .safeParse(req.query);
   if (!q.success) throw ApiError.badRequest(q.error.issues[0]?.message ?? "Invalid filters");
   res.status(200).json({ instruments: await listInstruments(q.data) });
+});
+
+/** GET /api/v1/admin/instrument-reconciliation/count - for the red count on the dashboard card. */
+export const getInstrumentCounts = asyncHandler(async (_req: Request, res: Response) => {
+  res.status(200).json(await instrumentCounts());
 });
 
 const actionBody = z.object({ remarks: z.string().trim().max(200).optional() });

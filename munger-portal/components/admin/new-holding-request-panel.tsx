@@ -564,6 +564,8 @@ export function NewHoldingRequestPanel({
         </div>
       )}
 
+      {/* The agency's Project Manager / Team Leader see the status, not the owner's documents. */}
+      {!["agency_project_manager", "agency_team_leader"].includes(role) && (
       <div>
         <div className="mb-1 font-medium text-slate-700">Documents &amp; photos</div>
         <div className="flex flex-wrap gap-2">
@@ -580,6 +582,7 @@ export function NewHoldingRequestPanel({
           ))}
         </div>
       </div>
+      )}
 
       {role !== "tax_surveyor" && (
         <div className={`rounded-lg border p-3 ${d.matches.holdings.length || d.matches.requests.length ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>

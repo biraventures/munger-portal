@@ -8,7 +8,16 @@ import { useAdminGuard } from "@/lib/use-admin-guard";
 import { fetchFormOptions } from "@/lib/operator-api";
 import { fetchStaffRequests, STATUS_LABEL, WARDS, type PendingCount, type StaffListItem } from "@/lib/new-holding-api";
 
-const ALLOWED = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "deputy_commissioner", "commissioner", "city_manager"];
+const ALLOWED = [
+  "tax_daroga",
+  "tax_surveyor",
+  "mutation_nodal_clerk",
+  "deputy_commissioner",
+  "commissioner",
+  "city_manager",
+  "agency_project_manager",
+  "agency_team_leader",
+];
 /** The status that is waiting for each role's action (the default filter for that login). */
 const MY_STATUS: Record<string, string> = {
   tax_surveyor: "at_surveyor",

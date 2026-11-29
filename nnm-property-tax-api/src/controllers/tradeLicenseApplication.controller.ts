@@ -118,7 +118,9 @@ export const getTradeLicenseApplicationById = asyncHandler(async (req: Request, 
   if (!parsed.success) throw ApiError.badRequest("Invalid id");
   const detail = await getTradeLicenseApplicationDetail(parsed.data.id);
   // The Agency Operator views trade licences with PAN / Aadhaar masked and without the applicant's uploaded documents.
-  res.status(200).json(isAgencyOperator(req.admin) ? { ...maskIds(detail), documents: [] } : detail);
+  // ... and so do the agency's Project Manager and Team Leader.
+  const agency = isAgencyOperator(req.admin) || ["agency_project_manager", "agency_team_leader"].includes(req.admin?.role ?? "");
+  res.status(200).json(agency ? { ...maskIds(detail), documents: [] } : detail);
 });
 
 const decisionBodySchema = z.object({ notes: z.string().optional() });

@@ -29,7 +29,16 @@ import {
   type TlSurvey,
 } from "@/lib/tl-notice-api";
 
-const ALLOWED = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "stall_prabhari", "agency_operator"];
+const ALLOWED = [
+  "tax_collector",
+  "city_manager",
+  "deputy_commissioner",
+  "commissioner",
+  "stall_prabhari",
+  "agency_operator",
+  "agency_project_manager",
+  "agency_team_leader",
+];
 const FILTERS = [
   { value: "legal_action_due", label: "Legal action due" },
   { value: "notice_2", label: "2nd notice" },
