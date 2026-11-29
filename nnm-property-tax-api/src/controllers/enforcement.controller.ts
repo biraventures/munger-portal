@@ -87,7 +87,12 @@ const bad = (e: z.ZodError) => ApiError.badRequest("Please fill in all the requi
 
 export const encList = asyncHandler(async (req: Request, res: Response) => {
   const q = req.query;
-  res.status(200).json({ cases: await enc.listCases(actorOf(req), { kind: String(q.kind ?? ""), status: String(q.status ?? ""), q: String(q.q ?? "") }) });
+  const actor = actorOf(req);
+  const [cases, summary] = await Promise.all([
+    enc.listCases(actor, { kind: String(q.kind ?? ""), status: String(q.status ?? ""), q: String(q.q ?? "") }),
+    enc.caseSummary(actor),
+  ]);
+  res.status(200).json({ cases, summary });
 });
 export const encCreate = asyncHandler(async (req: Request, res: Response) => {
   const b = newEncSchema.safeParse(req.body);

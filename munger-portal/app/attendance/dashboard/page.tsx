@@ -396,7 +396,7 @@ export default function AttendanceDashboardPage() {
           </DashboardGroup>
 
           <DashboardGroup id="am-enforcement" title={s.grpEnforcement} description={s.grpEnforcementDesc} icon={<ShieldAlert className="h-6 w-6" strokeWidth={1.8} />}>
-            {["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner"].includes(user.role) && (
+            {["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"].includes(user.role) && (
               <Link href="/attendance/encroachment" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                   <ShieldAlert className="h-6 w-6" strokeWidth={1.8} />
@@ -407,7 +407,7 @@ export default function AttendanceDashboardPage() {
                 </p>
               </Link>
             )}
-            {["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner"].includes(user.role) && (
+            {["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"].includes(user.role) && (
               <Link href="/attendance/mobile-court" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                   <Gavel className="h-6 w-6" strokeWidth={1.8} />

@@ -10,7 +10,7 @@ import { call, type MikingVideo, type MobileCourtDetail } from "@/lib/enforcemen
 import { Card, ErrorLine, GpsField, MediaUpload, MediaView, StatusPill, Timeline, fmtDate, fmtDateTime, inputClass, labelClass, outlineBtn, primaryBtn, printDocument } from "@/components/enforcement/parts";
 import { FineSection } from "@/components/enforcement/fine";
 
-const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner"] as const;
+const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"] as const;
 
 export default function MobileCourtCasePage() {
   const user = useAttendanceGuard([...ROLES]);

@@ -12,10 +12,11 @@ import { MAX_PDF_BYTES, MAX_PHOTO_BYTES, uploadLimitMessage } from "../utils/upl
 /** Who may do what in the two enforcement modules (all through the attendance login). */
 export const ENCROACHMENT_OFFICER: AttendanceRole[] = ["city_manager"];
 export const ENCROACHMENT_STAFF: AttendanceRole[] = ["encroachment_staff"];
-export const ENCROACHMENT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner"];
+/** View only (all cases, no actions). */
+export const ENCROACHMENT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"];
 export const MOBILE_COURT_OFFICER: AttendanceRole[] = ["apswmo"];
 export const MOBILE_COURT_STAFF: AttendanceRole[] = ["mobile_court_staff"];
-export const MOBILE_COURT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner", "city_manager"];
+export const MOBILE_COURT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner", "city_manager", "attendance_admin"];
 
 export type EnforcementModule = "encroachment" | "mobile_court";
 

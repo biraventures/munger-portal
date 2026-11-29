@@ -8,7 +8,7 @@ import { useAttendanceGuard } from "@/lib/use-attendance-guard";
 import { call, type MikingVideo, type MobileCourtCaseSummary } from "@/lib/enforcement-api";
 import { Card, ErrorLine, GpsField, MediaUpload, MediaView, StatusPill, STATUS_LABELS, fmtDate, fmtDateTime, inputClass, labelClass, primaryBtn } from "@/components/enforcement/parts";
 
-const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner"] as const;
+const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"] as const;
 
 export default function MobileCourtPage() {
   const user = useAttendanceGuard([...ROLES]);

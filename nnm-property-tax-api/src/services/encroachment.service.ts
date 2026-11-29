@@ -84,6 +84,45 @@ export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: 
   return rows;
 }
 
+/**
+ * Counts at each step, for the summary on the cases page (field staff: the cases they registered): per kind and status,
+ * temporary cases whose 24 hours have run out with the encroachment not yet removed (a fine is due), Amin's reports past
+ * their due date, and the fines.
+ */
+export async function caseSummary(actor: AttendanceTokenPayload) {
+  const own = seesOnlyOwn(actor);
+  const params = own ? [actor.username] : [];
+  const scope = own ? "AND c.created_by = $1" : "";
+  const [byStatus, extra] = await Promise.all([
+    pool.query<{ kind: string; status: string; n: number }>(
+      `SELECT c.kind, c.status, count(*)::int AS n FROM encroachment_cases c WHERE TRUE ${scope} GROUP BY 1, 2`,
+      params,
+    ),
+    pool.query<{ overdue_24h: number; amin_overdue: number; fines_unpaid: number; fines_unpaid_amount: string; fines_paid: number; fines_paid_amount: string }>(
+      `SELECT
+         (SELECT count(*)::int FROM encroachment_cases c
+           WHERE c.kind = 'temporary' AND c.status = 'notice_served' ${scope}
+             AND EXISTS (SELECT 1 FROM encroachment_notices n WHERE n.case_id = c.id AND n.notice_type = 'temporary_24h' AND n.deadline_at < now())) AS overdue_24h,
+         (SELECT count(*)::int FROM encroachment_measurement_orders m JOIN encroachment_cases c ON c.id = m.case_id
+           WHERE m.report_received_at IS NULL AND m.due_date < CURRENT_DATE ${scope}) AS amin_overdue,
+         (SELECT count(*)::int FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'unpaid' ${scope}) AS fines_unpaid,
+         (SELECT COALESCE(sum(f.amount), 0) FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'unpaid' ${scope}) AS fines_unpaid_amount,
+         (SELECT count(*)::int FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'paid' ${scope}) AS fines_paid,
+         (SELECT COALESCE(sum(f.amount), 0) FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'paid' ${scope}) AS fines_paid_amount`,
+      params,
+    ),
+  ]);
+  const counts: Record<string, Record<string, number>> = { temporary: {}, permanent: {} };
+  for (const r of byStatus.rows) (counts[r.kind] ??= {})[r.status] = r.n;
+  const e = extra.rows[0]!;
+  return {
+    counts,
+    overdue24h: e.overdue_24h,
+    aminOverdue: e.amin_overdue,
+    fines: { unpaid: e.fines_unpaid, unpaidAmount: Number(e.fines_unpaid_amount), paid: e.fines_paid, paidAmount: Number(e.fines_paid_amount) },
+  };
+}
+
 export async function getCase(id: number, actor: AttendanceTokenPayload) {
   const { rows } = await pool.query(`SELECT * FROM encroachment_cases WHERE id = $1`, [id]);
   const c = rows[0];
