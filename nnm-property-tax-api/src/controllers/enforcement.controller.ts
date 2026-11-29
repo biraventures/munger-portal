@@ -5,6 +5,7 @@ import { ApiError } from "../utils/ApiError";
 import * as enc from "../services/encroachment.service";
 import * as mc from "../services/mobileCourt.service";
 import * as notices from "../services/enforcementNotice.service";
+import { listFines } from "../services/enforcementFines.service";
 import {
   ALL_MODULE_ROLES, ENCROACHMENT_OFFICER, ENCROACHMENT_STAFF, MOBILE_COURT_OFFICER, MOBILE_COURT_STAFF,
   actorOf, findMedia, getFine, receiveMedia, recordPosPayment, resolveMediaFile, signMediaLink, verifyMediaLink,
@@ -54,14 +55,20 @@ export const getMediaFile = asyncHandler(async (req: Request, res: Response) => 
 
 const posSchema = z.object({ posTxnRef: z.string().trim().min(4).max(100) });
 
-/** POST /enforcement/fines/:id/pos-payment - officer records the POS transaction (until the gateway integration does it). */
+/**
+ * POST /enforcement/fines/:id/pos-payment - records the POS transaction (until the gateway integration does it): the
+ * officer, or for mobile court the staff who collected it on the POS machine (their own cases).
+ */
 export const postPosPayment = asyncHandler(async (req: Request, res: Response) => {
   const actor = actorOf(req);
   const fineId = id(req);
   const fine = await getFine(fineId);
   if (!fine) throw ApiError.notFound("Fine not found.");
   const officers: string[] = fine.module === "encroachment" ? ENCROACHMENT_OFFICER : MOBILE_COURT_OFFICER;
-  if (!officers.includes(actor.role)) throw new ApiError(403, "Only the officer who imposed the fine can record its payment.");
+  if (fine.module === "mobile_court" && actor.role === "mobile_court_staff") {
+    const own = await mc.caseCreatedBy(Number(fine.mobile_court_case_id));
+    if (own !== actor.username) throw new ApiError(403, "This case was recorded by someone else.");
+  } else if (!officers.includes(actor.role)) throw new ApiError(403, "Only the officer who imposed the fine can record its payment.");
   const b = posSchema.safeParse(req.body);
   if (!b.success) throw ApiError.badRequest("Enter the POS transaction reference shown on the machine's slip.");
   res.status(200).json({ fine: await recordPosPayment(fineId, b.data.posTxnRef, actor) });
@@ -150,13 +157,19 @@ export const mcOptions = asyncHandler(async (_req: Request, res: Response) => {
   res.status(200).json({ violationTypes: mc.VIOLATION_TYPES });
 });
 export const mcList = asyncHandler(async (req: Request, res: Response) => {
-  res.status(200).json({ cases: await mc.listCases(actorOf(req), { status: String(req.query.status ?? ""), q: String(req.query.q ?? "") }) });
+  const actor = actorOf(req);
+  const [cases, summary] = await Promise.all([
+    mc.listCases(actor, { status: String(req.query.status ?? ""), q: String(req.query.q ?? "") }),
+    mc.caseSummary(actor),
+  ]);
+  res.status(200).json({ cases, summary });
 });
 export const mcCreate = asyncHandler(async (req: Request, res: Response) => {
   const b = z.object({
     violatorName: z.string(), violatorPhone: z.string(), violatorEmail: z.string(), violationType: z.string(), description: z.string().nullish(),
     ward: z.string().nullish(), locationText: z.string(), latitude: z.coerce.number(), longitude: z.coerce.number(), evidenceMediaId: mediaId.nullish(),
     rectifyHours: z.coerce.number().optional(),
+    instantFine: z.object({ amount: z.coerce.number(), legalBasis: z.string(), reason: z.string(), email: z.string().nullish() }).nullish(),
   }).safeParse(req.body);
   if (!b.success) throw bad(b.error);
   res.status(201).json(await mc.recordViolation(b.data, actorOf(req)));
@@ -168,6 +181,12 @@ export const mcServeNotice = asyncHandler(async (req: Request, res: Response) =>
   const b = z.object({ receiptMediaId: mediaId }).safeParse(req.body);
   if (!b.success) throw bad(b.error);
   res.status(200).json(await mc.serveNotice(id(req), b.data, actorOf(req)));
+});
+
+export const finesRegister = asyncHandler(async (req: Request, res: Response) => {
+  const q = req.query;
+  const s = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : undefined);
+  res.status(200).json(await listFines(actorOf(req), { module: s("module"), status: s("status"), kind: s("kind"), from: s("from"), to: s("to"), q: s("q") }));
 });
 
 // ------------------------------------------------------------------ printed notices (both modules)

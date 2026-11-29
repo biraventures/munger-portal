@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ScanFace, LayoutGrid, Truck, Droplet, Lightbulb, MapPin, ClipboardList, CheckCircle2, Trash2, Languages, FileUp, Users, ShieldAlert, Gavel, HardHat, UserCog, BarChart3, Printer } from "lucide-react";
+import { ScanFace, LayoutGrid, Truck, Droplet, Lightbulb, MapPin, ClipboardList, CheckCircle2, Trash2, Languages, FileUp, Users, ShieldAlert, Gavel, HardHat, UserCog, BarChart3, Printer, IndianRupee } from "lucide-react";
 import { call as enforcementCall } from "@/lib/enforcement-api";
 import { AttendanceHeader } from "@/components/attendance/attendance-header";
 import { PublicComplaintsCard } from "@/components/public-reports/complaints-card";
@@ -453,6 +453,15 @@ export default function AttendanceDashboardPage() {
                 <p className="text-sm text-slate-500">
                   Notices and fines for waste-management violations, with the miking videos kept for the notices.
                 </p>
+              </Link>
+            )}
+            {["city_manager", "apswmo", "encroachment_staff", "mobile_court_staff", "enforcement_nodal", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"].includes(user.role) && (
+              <Link href="/attendance/enforcement-fines" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
+                <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
+                  <IndianRupee className="h-6 w-6" strokeWidth={1.8} />
+                </span>
+                <h3 className="mb-1.5 text-base font-semibold text-slate-900">Fines &amp; Collections</h3>
+                <p className="text-sm text-slate-500">Every fine imposed - instant or after notice - and its collection on the POS machine, with totals.</p>
               </Link>
             )}
           </DashboardGroup>

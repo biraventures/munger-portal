@@ -18,6 +18,8 @@ const mcOfficer = requireAttendanceRole(MOBILE_COURT_OFFICER);
 export const enforcementRouter = Router();
 enforcementRouter.post("/media", anyEnforcementUser, c.postMedia);
 enforcementRouter.get("/media/:id/file", c.getMediaFile); // signed, short-lived link - no login header on <img>/<video>
+// Register of all fines imposed / collected (field staff: their own cases).
+enforcementRouter.get("/fines", anyEnforcementUser, c.finesRegister);
 enforcementRouter.get("/fines/:id", anyEnforcementUser, c.getFineHandler);
 enforcementRouter.post("/fines/:id/pos-payment", anyEnforcementUser, c.postPosPayment);
 // Notices generated on reporting, printed two to an A4 sheet: City Manager, Nodal, field staff (their own cases), APSWMO.
@@ -49,7 +51,7 @@ mobileCourtRouter.get("/cases/:id", mcView, c.mcGet);
 mobileCourtRouter.post("/cases/:id/notice", mcOfficer, c.mcNotice);
 mobileCourtRouter.post("/cases/:id/notice/served", mcWrite, c.mcServeNotice);
 mobileCourtRouter.post("/cases/:id/followup", mcWrite, c.mcFollowup);
-mobileCourtRouter.post("/cases/:id/fine", mcOfficer, c.mcFine);
+mobileCourtRouter.post("/cases/:id/fine", mcWrite, c.mcFine); // APSWMO or mobile court staff (own cases) - checked in the service
 mobileCourtRouter.post("/cases/:id/close", mcOfficer, c.mcClose);
 mobileCourtRouter.get("/miking-videos", mcView, c.mcListVideos);
 mobileCourtRouter.post("/miking-videos", mcWrite, c.mcAddVideo);
