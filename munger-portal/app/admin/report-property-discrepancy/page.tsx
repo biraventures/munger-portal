@@ -183,7 +183,7 @@ function ReportPropertyDiscrepancyContent() {
 
   // An old (MUNG-MIG) holding's details can also be entered by the Tax Surveyor, Tax Daroga or Commissioner.
   const oldHoldingEntry = (searchParams.get("holding") ?? holdingNo).toUpperCase().startsWith("MUNG-MIG-");
-  if (admin.role !== "tax_collector" && !(oldHoldingEntry && ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner"].includes(admin.role))) {
+  if (admin.role !== "tax_collector" && !(oldHoldingEntry && ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"].includes(admin.role))) {
     return (
       <div className="min-h-screen bg-slate-50">
         <AdminHeader admin={admin} />

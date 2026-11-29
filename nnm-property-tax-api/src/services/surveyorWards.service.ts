@@ -146,3 +146,37 @@ export async function reassignAllByWard(by: string): Promise<{ moved: number }> 
     client.release();
   }
 }
+
+// ---------- MIG Surveyors (old holdings only) ----------
+
+/** Every active MIG Surveyor with the wards given to them. */
+export async function listMigSurveyorsWithWards(): Promise<{ username: string; displayName: string; wards: string[] }[]> {
+  const { rows } = await pool.query<{ username: string; display_name: string; wards: string[] | null }>(
+    `SELECT a.username, a.display_name, array_remove(array_agg(w.ward ORDER BY w.ward), NULL) AS wards
+       FROM admins a LEFT JOIN mig_surveyor_wards w ON w.surveyor_username = a.username
+      WHERE a.role = 'mig_surveyor' AND a.active
+      GROUP BY a.username, a.display_name ORDER BY a.display_name`,
+  );
+  const num = (w: string) => (/^\d+$/.test(w) ? Number(w) : Number.MAX_SAFE_INTEGER);
+  return rows.map((r) => ({ username: r.username, displayName: r.display_name, wards: (r.wards ?? []).sort((a, b) => num(a) - num(b) || a.localeCompare(b)) }));
+}
+
+/** Commissioner: the complete set of wards a MIG Surveyor works in (a ward may have several). */
+export async function setMigSurveyorWards(username: string, wards: string[], by: string): Promise<{ wards: string[] }> {
+  const { rows } = await pool.query(`SELECT 1 FROM admins WHERE username = $1 AND role = 'mig_surveyor' AND active`, [username]);
+  if (!rows[0]) throw ApiError.notFound("No active MIG Surveyor with that username.");
+  const clean = [...new Set(wards.map((w) => normalizeWard(w)).filter(Boolean))];
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`DELETE FROM mig_surveyor_wards WHERE surveyor_username = $1`, [username]);
+    for (const ward of clean) await client.query(`INSERT INTO mig_surveyor_wards (ward, surveyor_username, assigned_by) VALUES ($1, $2, $3)`, [ward, username, by]);
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+  return { wards: clean };
+}

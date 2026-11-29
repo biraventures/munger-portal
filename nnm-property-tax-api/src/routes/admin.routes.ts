@@ -28,7 +28,7 @@ import {
   assignSurveyorHandler,
   getSurveyorWorkHandler,
   reassignByWardHandler,
-  setSurveyorWardsHandler,
+  setSurveyorWardsHandler, listMigSurveyorsHandler, setMigSurveyorWardsHandler,
 } from "../controllers/surveyorAssignment.controller";
 import { Router } from "express";
 import {
@@ -411,13 +411,15 @@ adminRouter.post("/change-requests/:id/revert", requireMutationChainRole, postRe
 // for) every approval queue in this system.
 const requireDiscrepancyChainRole = requireAdminRole("tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner");
 adminRouter.get("/property-discrepancy-requests", requireDiscrepancyChainRole, getDiscrepancyRequests);
-adminRouter.get("/property-discrepancy-requests/mine", requireAdminRole("tax_collector"), getMyDiscrepancyRequests);
-adminRouter.get("/property-discrepancy-requests/:id", requireDiscrepancyChainRole, getDiscrepancyRequestById);
-adminRouter.get("/property-discrepancy-requests/:id/photo/:kind", requireDiscrepancyChainRole, getDiscrepancyPhoto);
+adminRouter.get("/property-discrepancy-requests/mine", requireAdminRole("tax_collector", "mig_surveyor"), getMyDiscrepancyRequests);
+// The officer who entered a report (Tax Collector / MIG Surveyor) may open it too - checked in the controller.
+const requireDiscrepancyViewer = requireAdminRole("tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner", "tax_collector", "mig_surveyor");
+adminRouter.get("/property-discrepancy-requests/:id", requireDiscrepancyViewer, getDiscrepancyRequestById);
+adminRouter.get("/property-discrepancy-requests/:id/photo/:kind", requireDiscrepancyViewer, getDiscrepancyPhoto);
 adminRouter.post("/property-discrepancy-requests/:id/approve", requireDiscrepancyChainRole, postApproveDiscrepancyRequest);
 adminRouter.post("/property-discrepancy-requests/:id/reject", requireDiscrepancyChainRole, postRejectDiscrepancyRequest);
 adminRouter.post("/property-discrepancy-requests/:id/revert", requireDiscrepancyChainRole, postRevertDiscrepancyRequest);
-adminRouter.post("/property-discrepancy-requests/:id/resubmit", requireAdminRole("tax_collector"), postResubmitDiscrepancyRequest);
+adminRouter.post("/property-discrepancy-requests/:id/resubmit", requireAdminRole("tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"), postResubmitDiscrepancyRequest);
 
 // Field verification photo retrieval - viewable by the two roles who capture them plus the oversight chain.
 adminRouter.get(
@@ -650,6 +652,9 @@ adminRouter.post("/surveyor-work/reassign-by-ward", requireAdminRole("commission
 adminRouter.post("/surveyor-work/:type/:id/assign", requireAdminRole("tax_daroga"), assignSurveyorHandler);
 // Municipal Commissioner: which wards each Tax Surveyor covers (work in those wards is assigned to them automatically).
 adminRouter.post("/tax-surveyors/:username/wards", requireAdminRole("commissioner"), setSurveyorWardsHandler);
+// ... and the wards each MIG Surveyor (old holdings only) works in - several MIG Surveyors may share a ward.
+adminRouter.get("/mig-surveyors", requireAdminRole("commissioner"), listMigSurveyorsHandler);
+adminRouter.post("/mig-surveyors/:username/wards", requireAdminRole("commissioner"), setMigSurveyorWardsHandler);
 
 // Tax Collector -> City Manager assignment for cancellation-request
 // routing - Commissioner only. See taxCollectorAssignment.controller.ts.

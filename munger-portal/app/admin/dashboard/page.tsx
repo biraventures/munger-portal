@@ -352,6 +352,36 @@ export default function AdminDashboardPage() {
     return pendingCount && pendingCount > 0 ? pendingIconWrapClass : iconWrapClass;
   }
 
+  // The MIG Surveyor only surveys old (MIG) holdings, in any ward: just that work on the dashboard.
+  if (admin.role === "mig_surveyor") {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <AdminHeader admin={admin} />
+        <main className="mx-auto max-w-5xl px-6 py-10">
+          <h1 className="mb-1 text-2xl font-semibold text-slate-900">Welcome, {admin.displayName}</h1>
+          <p className="mb-8 text-sm text-slate-500">Signed in as {ADMIN_ROLE_LABELS[admin.role]}.</p>
+          <ProgressReportCard role={admin.role} />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <Link href="/admin/old-records" className={cardClass}>
+              <span className={iconWrapClass}>
+                <ClipboardList className="h-6 w-6" strokeWidth={1.8} />
+              </span>
+              <h3 className="mb-1.5 text-base font-semibold text-slate-900">Old Records (MIG) - Survey</h3>
+              <p className="text-sm text-slate-500">Find the approved old records of any ward, survey the holding and add its full details.</p>
+            </Link>
+            <Link href="/admin/my-discrepancy-reports" className={cardClass}>
+              <span className={iconWrapClass}>
+                <ClipboardCheck className="h-6 w-6" strokeWidth={1.8} />
+              </span>
+              <h3 className="mb-1.5 text-base font-semibold text-slate-900">My MIG Entries</h3>
+              <p className="text-sm text-slate-500">The details you entered and where each one is - correct and resubmit any sent back to you.</p>
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50">
       <AdminHeader admin={admin} />
@@ -897,8 +927,8 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <MapIcon className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Tax Surveyor Wards</h3>
-                    <p className="text-sm text-slate-500">Give wards to Tax Surveyors - requests from a ward go to its surveyor automatically.</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Tax Surveyor &amp; MIG Surveyor Wards</h3>
+                    <p className="text-sm text-slate-500">Give wards to Tax Surveyors (requests from a ward go to its surveyor automatically) and to MIG Surveyors.</p>
                   </Link>
                 )}
                 {showSurveyorAssignments && (

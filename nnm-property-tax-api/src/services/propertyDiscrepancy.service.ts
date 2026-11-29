@@ -385,7 +385,7 @@ export async function resubmitDiscrepancyAfterRevert(
   if (!request) throw ApiError.notFound("Discrepancy request not found");
   if (request.status !== "reverted") throw ApiError.badRequest("This request isn't currently awaiting correction.");
   if (request.reported_by_username !== admin.username)
-    throw new ApiError(403, "Only the Tax Collector who originally reported this can resubmit it.");
+    throw new ApiError(403, "Only the officer who originally entered this can resubmit it.");
   if (!proposedData.aadhaarNumber?.trim() && !proposedData.ownerDeceased && !proposedData.aadhaarRefused) {
     throw ApiError.badRequest("The holding owner's Aadhaar number is required (or tick that the owner has died / does not agree to give Aadhaar).");
   }
@@ -429,7 +429,7 @@ export async function resubmitDiscrepancyAfterRevert(
 
   await propertyDiscrepancyRepository.recordApprovalLogEntry(
     id,
-    "tax_collector",
+    admin.role,
     "submitted",
     admin.username,
     admin.displayName,

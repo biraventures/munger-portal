@@ -18,15 +18,16 @@ BEGIN
   END LOOP;
 END $$;
 
--- The role is no longer allowed for new logins.
+-- The role is no longer allowed for new logins: the rule is rebuilt from the role names it lists, without this one.
 DO $$
-DECLARE def text;
+DECLARE roles text[];
 BEGIN
-  SELECT pg_get_constraintdef(oid) INTO def FROM pg_constraint WHERE conrelid = 'admins'::regclass AND conname = 'admins_role_check';
-  IF def IS NOT NULL AND position('trade_license_nodal' IN def) > 0 THEN
-    def := regexp_replace(def, '''trade_license_nodal''(::character varying)?(::text)?,\s*', '');
-    def := regexp_replace(def, ',\s*''trade_license_nodal''(::character varying)?(::text)?', '');
-    EXECUTE 'ALTER TABLE admins DROP CONSTRAINT admins_role_check';
-    EXECUTE 'ALTER TABLE admins ADD CONSTRAINT admins_role_check ' || def;
-  END IF;
+  SELECT array_agg(DISTINCT m[1]) INTO roles
+    FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g') m
+   WHERE c.conrelid = 'admins'::regclass AND c.conname = 'admins_role_check';
+  IF roles IS NULL OR NOT ('trade_license_nodal' = ANY (roles)) THEN RETURN; END IF;
+  roles := array_remove(roles, 'trade_license_nodal');
+  ALTER TABLE admins DROP CONSTRAINT admins_role_check;
+  EXECUTE format('ALTER TABLE admins ADD CONSTRAINT admins_role_check CHECK (role IN (%s))',
+                 (SELECT string_agg(quote_literal(r), ', ' ORDER BY r) FROM unnest(roles) r));
 END $$;

@@ -949,6 +949,24 @@ export async function setSurveyorWards(
   return body;
 }
 
+/** MIG Surveyors (old holdings only) with the wards given to them - several may share a ward. */
+export async function fetchMigSurveyors(): Promise<{ username: string; displayName: string; wards: string[] }[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/mig-surveyors`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the list of MIG Surveyors.");
+  return (await res.json()).migSurveyors;
+}
+
+export async function setMigSurveyorWards(username: string, wards: string[]): Promise<{ wards: string[] }> {
+  const res = await fetch(`${API_BASE_URL}/admin/mig-surveyors/${encodeURIComponent(username)}/wards`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ wards }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Could not save the wards.");
+  return body;
+}
+
 export async function fetchTaxSurveyors(): Promise<TaxSurveyorOption[]> {
   const res = await fetch(`${API_BASE_URL}/admin/tax-surveyors`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Could not load the list of Tax Surveyors.");

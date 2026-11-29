@@ -76,7 +76,7 @@ export interface MigRecord {
   takenUpAt: string | null;
   setAsideReason: string | null;
   events: { at: string; action: string; by: string; note: string | null }[];
-  entry: { status: "pending" | "reverted"; stage: string; by: string } | null;
+  entry: { status: "pending" | "reverted"; stage: string; by: string; id: number | null; byUsername: string | null } | null;
 }
 
 export interface MigTotals {

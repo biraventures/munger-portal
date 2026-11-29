@@ -18,7 +18,8 @@ import { createMigratedHolding, migratedRowProblems, type MigratedRowData } from
  * The Commissioner can set a record aside (e.g. a duplicate) - it stays listed with the reason, never deleted.
  */
 
-const FIELD_ROLES = ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner"] as const;
+// Field work on old records: a Tax Surveyor in his own wards; the MIG Surveyor (old holdings only) in the wards given to him.
+const FIELD_ROLES = ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"] as const;
 const FIELD_VIEW_ROLES = [...FIELD_ROLES, "city_manager", "deputy_commissioner"] as const;
 const isIn = (roles: readonly string[], u: AdminTokenPayload) => roles.includes(u.role);
 export const migNo = (n: number | string) => `MIG-${String(n).padStart(MIGRATED_HOLDING_NO_DIGITS, "0")}`;
@@ -129,6 +130,8 @@ interface RecordRow {
   entry_status: string | null;
   entry_stage: string | null;
   entry_by: string | null;
+  entry_id: string | null;
+  entry_by_username: string | null;
 }
 
 const num = (v: string | null) => (v === null ? null : Number(v));
@@ -178,7 +181,15 @@ function view(r: RecordRow) {
     takenUpAt: r.taken_up_at,
     setAsideReason: r.set_aside_reason,
     events: r.events,
-    entry: r.entry_status ? { status: r.entry_status, stage: r.entry_stage, by: r.entry_by } : null,
+    entry: r.entry_status
+      ? {
+          status: r.entry_status,
+          stage: r.entry_stage,
+          by: r.entry_by,
+          id: r.entry_id ? Number(r.entry_id) : null,
+          byUsername: r.entry_by_username,
+        }
+      : null,
   };
 }
 export type MigRecordView = ReturnType<typeof view>;
@@ -193,9 +204,10 @@ const SELECT = `SELECT r.*, ${pidShared("r")} AS pid_shared,
            (SELECT 'holding ' || p.holding_no FROM properties p
              WHERE upper(btrim(p.old_pid)) = upper(btrim(r.old_pid)) AND p.holding_no IS DISTINCT FROM r.holding_no LIMIT 3)) x)
        END AS pid_with,
-       e.status AS entry_status, e.current_stage AS entry_stage, e.reported_by_display_name AS entry_by
+       e.status AS entry_status, e.current_stage AS entry_stage, e.reported_by_display_name AS entry_by,
+       e.id AS entry_id, e.reported_by_username AS entry_by_username
   FROM mig_records r
-  LEFT JOIN LATERAL (SELECT d.status, d.current_stage, d.reported_by_display_name FROM property_discrepancy_requests d
+  LEFT JOIN LATERAL (SELECT d.id, d.status, d.current_stage, d.reported_by_display_name, d.reported_by_username FROM property_discrepancy_requests d
                       WHERE d.holding_no = r.holding_no AND d.status IN ('pending', 'reverted') ORDER BY d.id DESC LIMIT 1) e ON true`;
 
 const PAGE = 50;
@@ -568,10 +580,28 @@ export async function setAside(u: MigActor, id: number, reason: string | null) {
 
 // ---------- field staff ----------
 
+/**
+ * The wards whose old records a field login works on: a Tax Collector his collection wards, a Tax Surveyor the wards
+ * the Commissioner assigned him, a MIG Surveyor the wards assigned to him for old holdings; null = every ward (Tax Daroga,
+ * Commissioner; CM and DMC view).
+ */
+async function fieldWardScope(u: AdminTokenPayload): Promise<string[] | null> {
+  if (u.role === "tax_collector") return ((await collectorWardScope(u)) ?? []).map((w) => normalizeWard(w));
+  if (u.role === "tax_surveyor") {
+    const { rows } = await pool.query<{ ward: string }>(`SELECT ward FROM tax_surveyor_wards WHERE surveyor_username = $1`, [u.username]);
+    return rows.map((r) => normalizeWard(r.ward));
+  }
+  if (u.role === "mig_surveyor") {
+    const { rows } = await pool.query<{ ward: string }>(`SELECT ward FROM mig_surveyor_wards WHERE surveyor_username = $1`, [u.username]);
+    return rows.map((r) => normalizeWard(r.ward));
+  }
+  return null;
+}
+
 /** Tax Collector / Surveyor / Daroga / Commissioner (CM, DMC view): approved MIG records and those being entered, ward-wise. */
 export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string; ward?: string; q?: string; page?: number }) {
   if (!isIn(FIELD_VIEW_ROLES, u)) throw new ApiError(403, "Not allowed.");
-  const scope = u.role === "tax_collector" ? ((await collectorWardScope(u)) ?? []) : null;
+  const scope = await fieldWardScope(u);
   const params: unknown[] = [];
   const where = [
     f.show === "taken_up" ? `r.status = 'taken_up'` : f.show === "all" ? `r.status IN ('approved', 'taken_up')` : `r.status = 'approved'`,
@@ -615,7 +645,10 @@ export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string;
  */
 export async function takeUp(u: AdminTokenPayload, id: number): Promise<{ holdingNo: string }> {
   if (!isIn(FIELD_ROLES, u))
-    throw new ApiError(403, "Only a Tax Collector, Tax Surveyor, Tax Daroga or the Municipal Commissioner can add the details.");
+    throw new ApiError(
+      403,
+      "Only a Tax Collector, Tax Surveyor, MIG Surveyor, Tax Daroga or the Municipal Commissioner can add the details.",
+    );
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -627,10 +660,8 @@ export async function takeUp(u: AdminTokenPayload, id: number): Promise<{ holdin
       return { holdingNo: r.holding_no }; // someone already started - continue on that holding
     }
     if (r.status !== "approved" || !r.mig_number) throw ApiError.badRequest("This record is not open for entry.");
-    if (u.role === "tax_collector") {
-      const scope = (await collectorWardScope(u)) ?? [];
-      if (!scope.includes(normalizeWard(r.ward ?? ""))) throw new ApiError(403, "This record is not in your wards.");
-    }
+    const scope = await fieldWardScope(u);
+    if (scope && !scope.includes(normalizeWard(r.ward ?? ""))) throw new ApiError(403, "This record is not in your wards.");
     const holdingNo = holdingFor(r.mig_number);
     const { rows: exists } = await client.query(`SELECT 1 FROM properties WHERE holding_no = $1`, [holdingNo]);
     if (!exists[0]) {

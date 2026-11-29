@@ -18,6 +18,7 @@ export const PROGRESS_REPORT_ROLES = [
   "agency_operator",
   "tax_collector",
   "tax_surveyor",
+  "mig_surveyor",
   "tax_daroga",
   "stall_prabhari",
   "city_manager",

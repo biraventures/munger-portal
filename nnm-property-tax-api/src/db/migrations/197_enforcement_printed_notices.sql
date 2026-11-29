@@ -2,15 +2,18 @@
 -- Manager and printed two to an A4 sheet (with receiving strips). The time given runs from when it is served.
 -- A new attendance role, the Encroachment / Mobile Court Nodal, prints the notices for both modules.
 
+-- The role rule is rebuilt from the role names it already lists, plus the new one (not edited in place).
 DO $$
-DECLARE def text;
+DECLARE roles text[];
 BEGIN
-  SELECT pg_get_constraintdef(oid) INTO def FROM pg_constraint WHERE conrelid = 'attendance_users'::regclass AND conname = 'attendance_users_role_check';
-  IF def IS NOT NULL AND position('enforcement_nodal' IN def) = 0 THEN
-    def := regexp_replace(def, '''mobile_court_staff''(::character varying)?(::text)?', '''mobile_court_staff''\1\2, ''enforcement_nodal''\1\2');
-    EXECUTE 'ALTER TABLE attendance_users DROP CONSTRAINT attendance_users_role_check';
-    EXECUTE 'ALTER TABLE attendance_users ADD CONSTRAINT attendance_users_role_check ' || def;
-  END IF;
+  SELECT array_agg(DISTINCT m[1]) INTO roles
+    FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g') m
+   WHERE c.conrelid = 'attendance_users'::regclass AND c.conname = 'attendance_users_role_check';
+  IF roles IS NULL OR 'enforcement_nodal' = ANY (roles) THEN RETURN; END IF;
+  roles := roles || ARRAY['enforcement_nodal'];
+  ALTER TABLE attendance_users DROP CONSTRAINT attendance_users_role_check;
+  EXECUTE format('ALTER TABLE attendance_users ADD CONSTRAINT attendance_users_role_check CHECK (role IN (%s))',
+                 (SELECT string_agg(quote_literal(r), ', ' ORDER BY r) FROM unnest(roles) r));
 END $$;
 
 -- Encroachment notices: generated ones carry the time given (24 hours / 15 days); printing is counted.

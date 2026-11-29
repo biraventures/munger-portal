@@ -9,7 +9,7 @@ import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS, type AdminRole } from "@/lib/admin-auth";
 import { fetchFieldMigRecords, latestArv, takeUpMigRecord, type MigRecord } from "@/lib/mig-records-api";
 
-const VIEWERS = ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner", "city_manager", "deputy_commissioner"];
+const VIEWERS = ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner", "city_manager", "deputy_commissioner"];
 const input = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-nnm-blue focus:outline-none";
 type Show = "approved" | "taken_up";
 
@@ -87,7 +87,16 @@ export default function OldRecordsPage() {
         </span>
       );
     if (r.entry?.status === "reverted")
-      return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Sent back to {r.entry.by}</span>;
+      return r.entry.byUsername === admin.username && r.entry.id ? (
+        <Link
+          href={`/admin/report-property-discrepancy/resubmit/${r.entry.id}`}
+          className="rounded-md border border-amber-500 px-3 py-1.5 text-xs font-semibold text-amber-800"
+        >
+          Sent back to you - correct &amp; resubmit
+        </Link>
+      ) : (
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Sent back to {r.entry.by}</span>
+      );
     // Taken up but the details not submitted yet - anyone may continue.
     return (
       <Link
@@ -113,6 +122,13 @@ export default function OldRecordsPage() {
             it gets its MNN- number.
           </p>
         </div>
+
+        {(admin.role === "tax_surveyor" || admin.role === "mig_surveyor") && data && data.wards.length === 0 && (
+          <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            No old records in your wards - or no ward has been assigned to you yet (the Municipal Commissioner assigns them under Tax
+            Surveyor &amp; MIG Surveyor Wards).
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {(

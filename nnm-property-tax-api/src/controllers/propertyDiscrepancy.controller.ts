@@ -15,6 +15,7 @@ import {
   revertDiscrepancyToCollector,
   resubmitDiscrepancyAfterRevert,
 } from "../services/propertyDiscrepancy.service";
+import { propertyDiscrepancyRepository } from "../repositories/propertyDiscrepancy.repository";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 
@@ -56,7 +57,7 @@ export const postReportPropertyDiscrepancy = asyncHandler(async (req: Request, r
   // Old (MUNG-MIG-) holdings opened from an old record: the Tax Surveyor, Tax Daroga and Commissioner may enter the
   // details too. Every other discrepancy report comes from a Tax Collector.
   const oldHolding = String(req.params.holdingNo ?? "").toUpperCase().startsWith("MUNG-MIG-");
-  const allowed = oldHolding ? ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner"] : ["tax_collector"];
+  const allowed = oldHolding ? ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"] : ["tax_collector"];
   if (!req.admin || !allowed.includes(req.admin.role))
     throw new ApiError(403, oldHolding ? "Not allowed to enter this holding's details." : "Only a Tax Collector can report a property discrepancy.");
 
@@ -104,7 +105,7 @@ export const getDiscrepancyRequests = asyncHandler(async (req: Request, res: Res
 
 /** GET /api/v1/admin/property-discrepancy-requests/mine - a Tax Collector's own worklist, including any reverted back to them awaiting correction. */
 export const getMyDiscrepancyRequests = asyncHandler(async (req: Request, res: Response) => {
-  if (!req.admin || req.admin.role !== "tax_collector") throw new ApiError(403, "Only a Tax Collector has a worklist here.");
+  if (!req.admin || !["tax_collector", "mig_surveyor"].includes(req.admin.role)) throw new ApiError(403, "Only a Tax Collector or MIG Surveyor has a worklist here.");
   const requests = await listMyReportedDiscrepancies(req.admin.username);
   res.status(200).json({ requests });
 });
@@ -112,10 +113,19 @@ export const getMyDiscrepancyRequests = asyncHandler(async (req: Request, res: R
 const idParamSchema = z.object({ id: z.coerce.number().int().positive() });
 
 /** GET /api/v1/admin/property-discrepancy-requests/:id */
+/** Officers of the approval chain see every report; a Tax Collector / MIG Surveyor only the ones he entered. */
+const CHAIN_ROLES = ["tax_surveyor", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner"];
+function assertMayView(req: Request, request: { reported_by_username: string }) {
+  if (!req.admin) throw new ApiError(401, "Please log in again.");
+  if (!CHAIN_ROLES.includes(req.admin.role) && request.reported_by_username !== req.admin.username)
+    throw new ApiError(403, "This report was entered by someone else.");
+}
+
 export const getDiscrepancyRequestById = asyncHandler(async (req: Request, res: Response) => {
   const parsed = idParamSchema.safeParse(req.params);
   if (!parsed.success) throw ApiError.badRequest("Invalid discrepancy request id");
   const detail = await getDiscrepancyRequestDetail(parsed.data.id);
+  assertMayView(req, detail.request);
   res.status(200).json(detail);
 });
 
@@ -176,7 +186,13 @@ export const postResubmitDiscrepancyRequest = asyncHandler(async (req: Request, 
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid discrepancy request id");
   const bodyParsed = resubmitSchema.safeParse(req.body);
   if (!bodyParsed.success) throw ApiError.badRequest("Invalid input", bodyParsed.error.flatten().fieldErrors);
-  if (!req.admin || req.admin.role !== "tax_collector") throw new ApiError(403, "Only a Tax Collector can resubmit a discrepancy report.");
+  // A Tax Collector resubmits his reports; an old (MUNG-MIG-) holding's details are corrected by whoever entered them.
+  if (!req.admin) throw new ApiError(401, "Please log in again.");
+  if (req.admin.role !== "tax_collector") {
+    const r = await propertyDiscrepancyRepository.findById(paramsParsed.data.id);
+    if (!r || !r.holding_no.toUpperCase().startsWith("MUNG-MIG-") || r.reported_by_username !== req.admin.username)
+      throw new ApiError(403, "Only the officer who entered these details can resubmit them.");
+  }
 
   const result = await resubmitDiscrepancyAfterRevert(paramsParsed.data.id, req.admin, bodyParsed.data.discrepancyNotes, bodyParsed.data.proposedData, {
     gpsLat: bodyParsed.data.gpsLat ?? null,
@@ -209,6 +225,7 @@ export const getDiscrepancyPhoto = asyncHandler(async (req: Request, res: Respon
   const parsed = photoKindParamSchema.safeParse(req.params);
   if (!parsed.success) throw ApiError.badRequest("Invalid discrepancy request id or photo kind");
   const { request } = await getDiscrepancyRequestDetail(parsed.data.id);
+  assertMayView(req, request);
   const photoPath = request[PHOTO_KIND_FIELD[parsed.data.kind]];
   if (!photoPath) throw ApiError.notFound("No photo of that kind was attached to this report.");
 
