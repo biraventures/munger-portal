@@ -628,7 +628,8 @@ adminRouter.get("/mig-records/legacy", getLegacy);
 adminRouter.post("/mig-records/legacy/delete", postDeleteLegacy);
 // Progress report: each officer's own work in a period; Commissioner / DMC / City Manager can open anyone's.
 adminRouter.get("/progress-report", getProgressReport);
-adminRouter.get("/progress-report/officers", requireAdminRole("commissioner", "deputy_commissioner", "city_manager"), getProgressReportOfficers);
+// Supervisors (Commissioner / DMC / City Manager: anyone; Tax Daroga / Project Manager: field staff) - checked in the service.
+adminRouter.get("/progress-report/officers", requireAdminRole("commissioner", "deputy_commissioner", "city_manager", "tax_daroga", "agency_project_manager"), getProgressReportOfficers);
 adminRouter.get("/old-records", getFieldRecords);
 adminRouter.get("/old-records/:id", getOneRecord);
 adminRouter.post("/old-records/:id/take-up", postTakeUp);

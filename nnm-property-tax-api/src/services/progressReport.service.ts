@@ -25,7 +25,21 @@ export const PROGRESS_REPORT_ROLES = [
   "deputy_commissioner",
   "commissioner",
 ];
-const SUPERVISORS = ["commissioner", "deputy_commissioner", "city_manager"];
+/** Whose reports a supervisor may open: the Commissioner, DMC and City Manager anyone's; the Tax Daroga and the agency's
+ *  Project Manager those of the field staff (Tax Collectors, Tax Surveyors, MIG Surveyors). */
+const FIELD_STAFF = ["tax_collector", "tax_surveyor", "mig_surveyor"];
+const SUPERVISES: Record<string, string[] | "all"> = {
+  commissioner: "all",
+  deputy_commissioner: "all",
+  city_manager: "all",
+  tax_daroga: FIELD_STAFF,
+  agency_project_manager: FIELD_STAFF,
+};
+const SUPERVISORS = Object.keys(SUPERVISES);
+const supervisedRoles = (role: string): string[] => {
+  const s = SUPERVISES[role];
+  return s === "all" ? PROGRESS_REPORT_ROLES : (s ?? []);
+};
 
 type Category = "collection" | "holdings" | "notices" | "approvals" | "other";
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -306,8 +320,8 @@ const ITEM_LIMIT = 3000;
 export async function listReportableOfficers(u: AdminTokenPayload) {
   if (!SUPERVISORS.includes(u.role)) throw new ApiError(403, "Not allowed.");
   const { rows } = await pool.query<{ username: string; display_name: string; role: string }>(
-    `SELECT username, display_name, role FROM admins WHERE role = ANY($1::text[]) ORDER BY role, display_name`,
-    [PROGRESS_REPORT_ROLES],
+    `SELECT username, display_name, role FROM admins WHERE role = ANY($1::text[]) AND active ORDER BY role, display_name`,
+    [supervisedRoles(u.role)],
   );
   return rows;
 }
@@ -327,6 +341,7 @@ export async function progressReport(u: AdminTokenPayload, from: string, to: str
       [username],
     );
     if (!rows[0]) throw ApiError.notFound("Officer not found.");
+    if (!supervisedRoles(u.role).includes(rows[0].role)) throw new ApiError(403, "You cannot see this officer's progress report.");
     who = { username: rows[0].username, name: rows[0].display_name, role: rows[0].role };
   }
 
