@@ -29,6 +29,7 @@ const ALL_ROLES: AttendanceRole[] = [
   "deputy_mayor",
   "encroachment_staff",
   "mobile_court_staff",
+  "enforcement_nodal",
 ];
 
 export default function AttendanceUsersPage() {

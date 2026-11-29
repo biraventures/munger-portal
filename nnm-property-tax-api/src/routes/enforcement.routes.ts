@@ -4,6 +4,7 @@ import * as c from "../controllers/enforcement.controller";
 import {
   ALL_MODULE_ROLES, ENCROACHMENT_OFFICER, ENCROACHMENT_STAFF, MOBILE_COURT_OFFICER, MOBILE_COURT_STAFF,
 } from "../services/enforcementCommon.service";
+import { NOTICE_PRINT_ROLES } from "../services/enforcementNotice.service";
 
 const anyEnforcementUser = requireAttendanceRole([...ALL_MODULE_ROLES.encroachment, ...ALL_MODULE_ROLES.mobile_court]);
 const encView = requireAttendanceRole(ALL_MODULE_ROLES.encroachment);
@@ -19,6 +20,11 @@ enforcementRouter.post("/media", anyEnforcementUser, c.postMedia);
 enforcementRouter.get("/media/:id/file", c.getMediaFile); // signed, short-lived link - no login header on <img>/<video>
 enforcementRouter.get("/fines/:id", anyEnforcementUser, c.getFineHandler);
 enforcementRouter.post("/fines/:id/pos-payment", anyEnforcementUser, c.postPosPayment);
+// Notices generated on reporting, printed two to an A4 sheet: City Manager, Nodal, field staff (their own cases), APSWMO.
+const noticePrinter = requireAttendanceRole(NOTICE_PRINT_ROLES);
+enforcementRouter.get("/notices", noticePrinter, c.noticesList);
+enforcementRouter.get("/notices/count", noticePrinter, c.noticesCount);
+enforcementRouter.post("/notices/printed", noticePrinter, c.noticesPrinted);
 
 /** City Manager: encroachment removal. */
 export const encroachmentRouter = Router();
@@ -41,6 +47,7 @@ mobileCourtRouter.get("/cases", mcView, c.mcList);
 mobileCourtRouter.post("/cases", mcWrite, c.mcCreate);
 mobileCourtRouter.get("/cases/:id", mcView, c.mcGet);
 mobileCourtRouter.post("/cases/:id/notice", mcOfficer, c.mcNotice);
+mobileCourtRouter.post("/cases/:id/notice/served", mcWrite, c.mcServeNotice);
 mobileCourtRouter.post("/cases/:id/followup", mcWrite, c.mcFollowup);
 mobileCourtRouter.post("/cases/:id/fine", mcOfficer, c.mcFine);
 mobileCourtRouter.post("/cases/:id/close", mcOfficer, c.mcClose);

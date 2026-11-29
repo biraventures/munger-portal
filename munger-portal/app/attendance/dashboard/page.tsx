@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ScanFace, LayoutGrid, Truck, Droplet, Lightbulb, MapPin, ClipboardList, CheckCircle2, Trash2, Languages, FileUp, Users, ShieldAlert, Gavel, HardHat, UserCog, BarChart3 } from "lucide-react";
+import { ScanFace, LayoutGrid, Truck, Droplet, Lightbulb, MapPin, ClipboardList, CheckCircle2, Trash2, Languages, FileUp, Users, ShieldAlert, Gavel, HardHat, UserCog, BarChart3, Printer } from "lucide-react";
+import { call as enforcementCall } from "@/lib/enforcement-api";
 import { AttendanceHeader } from "@/components/attendance/attendance-header";
 import { PublicComplaintsCard } from "@/components/public-reports/complaints-card";
 import { DashboardGroup } from "@/components/admin/dashboard-group";
@@ -144,6 +146,9 @@ const PROJECT_ROLES = [...ENGINEER_PROJECT_ROLES, "municipal_commissioner", "dep
 const MECH_VIEW_ROLES = ["je_mechanical", "ae_mechanical", "municipal_commissioner", "deputy_municipal_commissioner", "city_manager", "attendance_admin"];
 const NAME_CORRECTION_ROLES = ["attendance_admin", "sanitation_officer", "apswmo", "sanitation_prabhari"];
 
+/** Logins that print the encroachment / mobile court notices (see /attendance/enforcement-notices). */
+const NOTICE_PRINTERS: string[] = ["city_manager", "enforcement_nodal", "encroachment_staff", "mobile_court_staff", "apswmo"];
+
 export default function AttendanceDashboardPage() {
   const user = useAttendanceGuard([
     "sanitation_officer",
@@ -183,10 +188,20 @@ export default function AttendanceDashboardPage() {
     // Encroachment removal (City Manager) and mobile court (APSWMO) field staff - migration 122.
     "encroachment_staff",
     "mobile_court_staff",
+    "enforcement_nodal",
   ]);
 
   const { lang } = useAttendanceLang();
   const s = STRINGS[lang];
+  // Enforcement notices not printed yet (red count on the card).
+  const printsNotices = !!user && NOTICE_PRINTERS.includes(user.role);
+  const [unprinted, setUnprinted] = useState(0);
+  useEffect(() => {
+    if (!printsNotices) return;
+    enforcementCall<{ count: number }>("GET", "/enforcement/notices/count")
+      .then((r) => setUnprinted(r.count))
+      .catch(() => undefined);
+  }, [printsNotices]);
 
   if (!user) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">{s.loading}</div>;
@@ -395,19 +410,41 @@ export default function AttendanceDashboardPage() {
             )}
           </DashboardGroup>
 
-          <DashboardGroup id="am-enforcement" title={s.grpEnforcement} description={s.grpEnforcementDesc} icon={<ShieldAlert className="h-6 w-6" strokeWidth={1.8} />}>
-            {["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"].includes(user.role) && (
+          <DashboardGroup
+            id="am-enforcement"
+            title={s.grpEnforcement}
+            description={s.grpEnforcementDesc}
+            icon={<ShieldAlert className="h-6 w-6" strokeWidth={1.8} />}
+            highlight={unprinted > 0}
+          >
+            {printsNotices && (
+              <Link
+                href="/attendance/enforcement-notices"
+                className={`flex flex-col rounded-xl border p-6 transition-shadow hover:shadow-md ${unprinted ? "border-red-300 bg-red-50" : "border-slate-200 bg-white"}`}
+              >
+                <span className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full ${unprinted ? "bg-red-100 text-red-700" : "bg-blue-50 text-nnm-blue"}`}>
+                  <Printer className="h-6 w-6" strokeWidth={1.8} />
+                </span>
+                <h3 className="mb-1.5 text-base font-semibold text-slate-900">
+                  Print Notices{unprinted ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{unprinted}</span> : null}
+                </h3>
+                <p className="text-sm text-slate-500">
+                  Encroachment and mobile court notices generated on reporting - two to an A4 sheet with receiving strips, issued by the City Manager.
+                </p>
+              </Link>
+            )}
+            {["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"].includes(user.role) && (
               <Link href="/attendance/encroachment" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                   <ShieldAlert className="h-6 w-6" strokeWidth={1.8} />
                 </span>
                 <h3 className="mb-1.5 text-base font-semibold text-slate-900">Encroachment Removal</h3>
                 <p className="text-sm text-slate-500">
-                  Temporary encroachments (24-hour notice, then fine) and permanent encroachment cases with notice, Amin report and final order.
+                  Temporary encroachments (24-hour notice, then fine) and permanent ones (15-day notice, Amin report, final order) - notices generated on reporting.
                 </p>
               </Link>
             )}
-            {["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"].includes(user.role) && (
+            {["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"].includes(user.role) && (
               <Link href="/attendance/mobile-court" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                   <Gavel className="h-6 w-6" strokeWidth={1.8} />

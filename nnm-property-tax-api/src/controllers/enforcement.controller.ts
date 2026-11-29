@@ -4,6 +4,7 @@ import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 import * as enc from "../services/encroachment.service";
 import * as mc from "../services/mobileCourt.service";
+import * as notices from "../services/enforcementNotice.service";
 import {
   ALL_MODULE_ROLES, ENCROACHMENT_OFFICER, ENCROACHMENT_STAFF, MOBILE_COURT_OFFICER, MOBILE_COURT_STAFF,
   actorOf, findMedia, getFine, receiveMedia, recordPosPayment, resolveMediaFile, signMediaLink, verifyMediaLink,
@@ -155,6 +156,7 @@ export const mcCreate = asyncHandler(async (req: Request, res: Response) => {
   const b = z.object({
     violatorName: z.string(), violatorPhone: z.string(), violatorEmail: z.string(), violationType: z.string(), description: z.string().nullish(),
     ward: z.string().nullish(), locationText: z.string(), latitude: z.coerce.number(), longitude: z.coerce.number(), evidenceMediaId: mediaId.nullish(),
+    rectifyHours: z.coerce.number().optional(),
   }).safeParse(req.body);
   if (!b.success) throw bad(b.error);
   res.status(201).json(await mc.recordViolation(b.data, actorOf(req)));
@@ -162,6 +164,27 @@ export const mcCreate = asyncHandler(async (req: Request, res: Response) => {
 export const mcGet = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json(await mc.getCase(id(req), actorOf(req)));
 });
+export const mcServeNotice = asyncHandler(async (req: Request, res: Response) => {
+  const b = z.object({ receiptMediaId: mediaId }).safeParse(req.body);
+  if (!b.success) throw bad(b.error);
+  res.status(200).json(await mc.serveNotice(id(req), b.data, actorOf(req)));
+});
+
+// ------------------------------------------------------------------ printed notices (both modules)
+export const noticesList = asyncHandler(async (req: Request, res: Response) => {
+  res.status(200).json({ notices: await notices.listPrintableNotices(actorOf(req), { show: String(req.query.show ?? ""), q: String(req.query.q ?? "") }) });
+});
+export const noticesCount = asyncHandler(async (req: Request, res: Response) => {
+  res.status(200).json(await notices.unprintedNoticeCount(actorOf(req)));
+});
+export const noticesPrinted = asyncHandler(async (req: Request, res: Response) => {
+  const b = z
+    .object({ items: z.array(z.object({ module: z.enum(["encroachment", "mobile_court"]), noticeId: z.coerce.number().int().positive() })).min(1).max(400) })
+    .safeParse(req.body);
+  if (!b.success) throw bad(b.error);
+  res.status(200).json(await notices.markNoticesPrinted(actorOf(req), b.data.items));
+});
+
 export const mcNotice = asyncHandler(async (req: Request, res: Response) => {
   const b = z.object({ noticeText: z.string(), rectifyWithinDays: z.coerce.number(), mikingVideoId: mediaId.nullish() }).safeParse(req.body);
   if (!b.success) throw bad(b.error);

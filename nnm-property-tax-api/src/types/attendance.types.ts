@@ -23,6 +23,7 @@ export type AttendanceRole =
   | "deputy_mayor"
   | "encroachment_staff"
   | "mobile_court_staff"
+  | "enforcement_nodal"
   | "je_civil"
   | "je_mechanical"
   | "ae_civil"
@@ -54,6 +55,7 @@ export const ATTENDANCE_ROLES: AttendanceRole[] = [
   "deputy_mayor",
   "encroachment_staff",
   "mobile_court_staff",
+  "enforcement_nodal",
   "je_civil",
   "je_mechanical",
   "ae_civil",
@@ -86,6 +88,7 @@ export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
   deputy_mayor: "Deputy Mayor",
   encroachment_staff: "Encroachment Staff",
   mobile_court_staff: "Mobile Court Staff",
+  enforcement_nodal: "Encroachment / Mobile Court Nodal",
   je_civil: "Junior Engineer (Civil)",
   je_mechanical: "Junior Engineer (Mechanical)",
   ae_civil: "Assistant Engineer (Civil)",
@@ -119,6 +122,7 @@ export const CROSS_WARD_ROLES: AttendanceRole[] = [
   "deputy_mayor",
   "encroachment_staff",
   "mobile_court_staff",
+  "enforcement_nodal",
   // Engineers work in the wards the Commissioner assigns them (engineer_wards), not one fixed ward_id.
   "je_civil",
   "je_mechanical",

@@ -22,7 +22,7 @@ export const mediaUrl = (link: string | null | undefined): string | null => (lin
 export type Module = "encroachment" | "mobile_court";
 export type Purpose =
   | "encroachment_photo" | "notice_photo" | "miking_video" | "signed_notice" | "removal_photo" | "measurement_report"
-  | "violation_evidence" | "followup_evidence";
+  | "violation_evidence" | "followup_evidence" | "notice_receipt";
 
 
 function guessType(file: File): string {
@@ -92,7 +92,21 @@ export interface EncroachmentDetail {
     latitude: string; longitude: string; encroacher_name: string; encroacher_phone: string; encroacher_address: string | null;
     created_by_name: string; created_at: string; removed_at: string | null; removal_remarks: string | null; photo_link: string | null; removal_link: string | null;
   };
-  notices: { id: string; notice_type: string; notice_text: string | null; proof_mode: string | null; proof_link: string | null; issued_by_name: string; issued_at: string; served_at: string | null; served_by_name: string | null; deadline_at: string | null }[];
+  notices: {
+    id: string;
+    notice_type: string;
+    notice_text: string | null;
+    proof_mode: string | null;
+    proof_link: string | null;
+    issued_by_name: string;
+    issued_at: string;
+    served_at: string | null;
+    served_by_name: string | null;
+    deadline_at: string | null;
+    /** Generated notices (on reporting): 24 hours / 15 days from service. */
+    period_hours: number | null;
+    printed_count: number;
+  }[];
   measurementOrders: { id: string; amin_name: string; order_text: string; due_date: string | null; issued_by_name: string; issued_at: string; report_text: string | null; report_link: string | null; report_received_at: string | null; report_recorded_by: string | null }[];
   finalOrder: { decision: string; order_text: string; order_date: string; passed_by_name: string; passed_at: string } | null;
   events: { action: string; detail: string | null; actor_name: string; at: string }[];
@@ -107,7 +121,22 @@ export interface MobileCourtDetail {
     id: string; case_no: string; status: string; violator_name: string; violator_phone: string; violator_email: string; violation_type: string;
     description: string | null; ward: string | null; location_text: string; latitude: string; longitude: string; created_by_name: string; created_at: string; evidence_link: string | null;
   };
-  notices: { id: string; notice_text: string; rectify_within_days: number; rectify_by: string; issued_by_name: string; issued_at: string; miking_title: string | null; miking_link: string | null }[];
+  notices: {
+    id: string;
+    notice_text: string;
+    rectify_within_days: number;
+    /** Generated notices: 24 or 72 hours, counted from service. */
+    rectify_hours: number | null;
+    rectify_by: string;
+    issued_by_name: string;
+    issued_at: string;
+    served_at: string | null;
+    served_by_name: string | null;
+    receipt_link: string | null;
+    printed_count: number;
+    miking_title: string | null;
+    miking_link: string | null;
+  }[];
   followups: { id: string; outcome: "complied" | "violated_again"; remarks: string | null; evidence_link: string | null; recorded_by_name: string; recorded_at: string }[];
   events: { action: string; detail: string | null; actor_name: string; at: string }[];
   fine: Fine | null;

@@ -6,6 +6,7 @@ import {
   MOBILE_COURT_OFFICER, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
   type FineInput,
 } from "./enforcementCommon.service";
+import { MOBILE_COURT_RECTIFY_HOURS, mobileCourtNoticeText } from "./enforcementNotice.service";
 
 export const VIOLATION_TYPES = [
   "Littering / throwing waste in the open",
@@ -54,10 +55,17 @@ async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
 export interface NewViolationInput {
   violatorName: string; violatorPhone: string; violatorEmail: string; violationType: string; description?: string | null;
   ward?: string | null; locationText: string; latitude: number; longitude: number; evidenceMediaId?: number | null;
+  /** Time to rectify: 24 hours or 3 days (72). */
+  rectifyHours?: number;
 }
 
 /** Records a violator and the violation, with GPS and photo evidence. Name, type, phone, email and GPS are all mandatory. */
+/** When the time to rectify ends: counted from service of the notice (from issue, for notices never marked served). */
+const RECTIFY_BY = "COALESCE(served_at, issued_at) + make_interval(hours => COALESCE(rectify_hours, rectify_within_days * 24))";
+
 export async function recordViolation(input: NewViolationInput, actor: AttendanceTokenPayload) {
+  const hours = Number(input.rectifyHours ?? 72);
+  if (!(MOBILE_COURT_RECTIFY_HOURS as readonly number[]).includes(hours)) throw ApiError.badRequest("Choose the time to rectify: 24 hours or 3 days.");
   const name = (input.violatorName ?? "").trim();
   if (name.length < 2) throw ApiError.badRequest("Enter the violator's name.");
   const phone = cleanPhone(input.violatorPhone ?? "");
@@ -75,6 +83,13 @@ export async function recordViolation(input: NewViolationInput, actor: Attendanc
        VALUES ($1,'recorded',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
       [caseNo, name, phone, email, input.violationType, input.description?.trim() || null, input.ward?.trim() || null, location, gps.lat, gps.lng, evidence, actor.username, actor.displayName]);
     await logEvent(client, rows[0]!.id, "recorded", `${input.violationType} at ${location}`, actor);
+    // The notice is generated straight away, in the name of the City Manager, for printing (enforcementNotice.service).
+    await client.query(
+      `INSERT INTO mobile_court_notices (case_id, notice_text, rectify_within_days, rectify_hours, issued_by_name) VALUES ($1, $2, $3, $4, 'City Manager')`,
+      [rows[0]!.id, mobileCourtNoticeText(input.violationType, hours), Math.ceil(hours / 24), hours],
+    );
+    await client.query(`UPDATE mobile_court_cases SET status = 'noticed' WHERE id = $1`, [rows[0]!.id]);
+    await logEvent(client, rows[0]!.id, "notice_generated", `Notice generated - rectify within ${hours === 24 ? "24 hours" : "3 days"} of service`, actor);
     return { id: rows[0]!.id, caseNo };
   });
 }
@@ -87,7 +102,7 @@ export async function listCases(actor: AttendanceTokenPayload, filter: { status?
   if (seesOnlyOwn(actor)) { params.push(actor.username); where.push(`c.created_by = $${params.length}`); }
   const { rows } = await pool.query(
     `SELECT c.id, c.case_no, c.status, c.violator_name, c.violator_phone, c.violation_type, c.ward, c.location_text, c.created_at,
-            (SELECT issued_at + (rectify_within_days || ' days')::interval FROM mobile_court_notices n WHERE n.case_id = c.id ORDER BY n.id DESC LIMIT 1) AS rectify_by,
+            (SELECT (COALESCE(n.served_at, n.issued_at) + make_interval(hours => COALESCE(n.rectify_hours, n.rectify_within_days * 24))) FROM mobile_court_notices n WHERE n.case_id = c.id ORDER BY n.id DESC LIMIT 1) AS rectify_by,
             (SELECT status FROM enforcement_fines f WHERE f.mobile_court_case_id = c.id) AS fine_status
        FROM mobile_court_cases c ${where.length ? "WHERE " + where.join(" AND ") : ""}
       ORDER BY c.created_at DESC LIMIT 500`, params);
@@ -100,7 +115,7 @@ export async function getCase(id: number, actor: AttendanceTokenPayload) {
   if (!c) throw ApiError.notFound("Case not found.");
   if (seesOnlyOwn(actor) && c.created_by !== actor.username) throw new ApiError(403, "This case was recorded by someone else.");
   const [notices, followups, events, fine, earlier] = await Promise.all([
-    pool.query(`SELECT n.*, v.title AS miking_title, v.media_id AS miking_media_id, (n.issued_at + (n.rectify_within_days || ' days')::interval) AS rectify_by
+    pool.query(`SELECT n.*, v.title AS miking_title, v.media_id AS miking_media_id, (COALESCE(n.served_at, n.issued_at) + make_interval(hours => COALESCE(n.rectify_hours, n.rectify_within_days * 24))) AS rectify_by
                   FROM mobile_court_notices n LEFT JOIN mobile_court_miking_videos v ON v.id = n.miking_video_id WHERE n.case_id = $1 ORDER BY n.id`, [id]),
     pool.query(`SELECT * FROM mobile_court_followups WHERE case_id = $1 ORDER BY id`, [id]),
     pool.query(`SELECT action, detail, actor_name, at FROM mobile_court_events WHERE case_id = $1 ORDER BY id`, [id]),
@@ -111,7 +126,7 @@ export async function getCase(id: number, actor: AttendanceTokenPayload) {
   const link = (mid: unknown) => (mid ? signMediaLink(String(mid)).path : null);
   return {
     case: { ...c, evidence_link: link(c.evidence_media_id) },
-    notices: notices.rows.map((n) => ({ ...n, miking_link: link(n.miking_media_id) })),
+    notices: notices.rows.map((n) => ({ ...n, miking_link: link(n.miking_media_id), receipt_link: link(n.receipt_media_id) })),
     followups: followups.rows.map((f) => ({ ...f, evidence_link: link(f.evidence_media_id) })),
     events: events.rows,
     fine: fine.rows[0] ?? null,
@@ -141,13 +156,28 @@ export function issueNotice(id: number, input: { noticeText: string; rectifyWith
   }).then(() => getCase(id, actor));
 }
 
+/** The printed notice was served: photo of the signed receiving strip. The time to rectify runs from now. */
+export function serveNotice(id: number, input: { receiptMediaId: number }, actor: AttendanceTokenPayload) {
+  return tx(async (client) => {
+    const c = await lockCase(client, id, actor);
+    if (c.status !== "noticed") throw ApiError.badRequest("There is no notice waiting to be served on this case.");
+    const n = await client.query<{ id: string; served_at: Date | null }>(
+      `SELECT id, served_at FROM mobile_court_notices WHERE case_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE`, [id]);
+    if (!n.rows[0]) throw ApiError.badRequest("There is no notice on this case.");
+    if (n.rows[0].served_at) throw ApiError.badRequest("The notice is already marked as served.");
+    const media = await requireMedia(client, input.receiptMediaId, "mobile_court", ["photo", "document"], ["notice_receipt"]);
+    await client.query(`UPDATE mobile_court_notices SET served_at = now(), served_by_name = $2, receipt_media_id = $3 WHERE id = $1`, [n.rows[0].id, actor.displayName, media]);
+    await logEvent(client, id, "notice_served", "Notice served - signed receiving strip uploaded", actor);
+  }).then(() => getCase(id, actor));
+}
+
 /** Re-inspection after the notice: the violator complied, or violated again - the latter is what permits a fine. */
 export function recordFollowup(id: number, input: { outcome: string; remarks?: string; evidenceMediaId?: number | null; latitude?: number; longitude?: number }, actor: AttendanceTokenPayload) {
   return tx(async (client) => {
     const c = await lockCase(client, id, actor);
     if (c.status !== "noticed") throw ApiError.badRequest("A re-inspection can be recorded only after a notice has been issued, and only once.");
     if (input.outcome !== "complied" && input.outcome !== "violated_again") throw ApiError.badRequest("Choose whether the violator complied or violated again.");
-    const due = await client.query<{ over: boolean }>(`SELECT (issued_at + (rectify_within_days || ' days')::interval) <= now() AS over FROM mobile_court_notices WHERE case_id = $1 ORDER BY id DESC LIMIT 1`, [id]);
+    const due = await client.query<{ over: boolean }>(`SELECT (${RECTIFY_BY}) <= now() AS over FROM mobile_court_notices WHERE case_id = $1 ORDER BY id DESC LIMIT 1`, [id]);
     if (input.outcome === "violated_again" && !due.rows[0]?.over) throw ApiError.badRequest("The time given to rectify has not ended yet.");
     const remarks = input.remarks?.trim() || null;
     if (input.outcome === "violated_again" && !input.evidenceMediaId) throw ApiError.badRequest("Upload a photo or video showing the repeat violation.");

@@ -13,10 +13,22 @@ import { MAX_PDF_BYTES, MAX_PHOTO_BYTES, uploadLimitMessage } from "../utils/upl
 export const ENCROACHMENT_OFFICER: AttendanceRole[] = ["city_manager"];
 export const ENCROACHMENT_STAFF: AttendanceRole[] = ["encroachment_staff"];
 /** View only (all cases, no actions). */
-export const ENCROACHMENT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"];
+export const ENCROACHMENT_VIEWERS: AttendanceRole[] = [
+  "municipal_commissioner",
+  "deputy_municipal_commissioner",
+  "attendance_admin",
+  // The Nodal sees every case and prints the notices (enforcementNotice.service).
+  "enforcement_nodal",
+];
 export const MOBILE_COURT_OFFICER: AttendanceRole[] = ["apswmo"];
 export const MOBILE_COURT_STAFF: AttendanceRole[] = ["mobile_court_staff"];
-export const MOBILE_COURT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner", "city_manager", "attendance_admin"];
+export const MOBILE_COURT_VIEWERS: AttendanceRole[] = [
+  "municipal_commissioner",
+  "deputy_municipal_commissioner",
+  "city_manager",
+  "attendance_admin",
+  "enforcement_nodal",
+];
 
 export type EnforcementModule = "encroachment" | "mobile_court";
 
@@ -82,7 +94,7 @@ const MEDIA_TYPES: Record<string, { kind: "photo" | "video" | "document"; ext: s
 
 const PURPOSES = new Set([
   "encroachment_photo", "notice_photo", "miking_video", "signed_notice", "removal_photo", "measurement_report",
-  "violation_evidence", "followup_evidence",
+  "violation_evidence", "followup_evidence", "notice_receipt",
 ]);
 
 export interface MediaRow {

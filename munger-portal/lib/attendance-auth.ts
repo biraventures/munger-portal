@@ -26,6 +26,7 @@ export type AttendanceRole =
   | "deputy_mayor"
   | "encroachment_staff"
   | "mobile_court_staff"
+  | "enforcement_nodal"
   | "je_civil"
   | "je_mechanical"
   | "ae_civil"
@@ -57,6 +58,7 @@ export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
   deputy_mayor: "Deputy Mayor",
   encroachment_staff: "Encroachment Staff",
   mobile_court_staff: "Mobile Court Staff",
+  enforcement_nodal: "Encroachment / Mobile Court Nodal",
   je_civil: "Junior Engineer (Civil)",
   je_mechanical: "Junior Engineer (Mechanical)",
   ae_civil: "Assistant Engineer (Civil)",
@@ -89,6 +91,7 @@ export const ATTENDANCE_ROLE_LABELS_HI: Record<AttendanceRole, string> = {
   deputy_mayor: "उप मेयर",
   encroachment_staff: "अतिक्रमण स्टाफ",
   mobile_court_staff: "मोबाइल कोर्ट स्टाफ",
+  enforcement_nodal: "अतिक्रमण / मोबाइल कोर्ट नोडल",
   je_civil: "कनिष्ठ अभियंता (सिविल)",
   je_mechanical: "कनिष्ठ अभियंता (यांत्रिक)",
   ae_civil: "सहायक अभियंता (सिविल)",

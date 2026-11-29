@@ -8,7 +8,7 @@ import { useAttendanceGuard } from "@/lib/use-attendance-guard";
 import { call, type EncroachmentCaseSummary } from "@/lib/enforcement-api";
 import { Card, ErrorLine, GpsField, MediaUpload, StatusPill, fmtDateTime, inputClass, labelClass, primaryBtn, STATUS_LABELS } from "@/components/enforcement/parts";
 
-const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"] as const;
+const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
 
 export default function EncroachmentListPage() {
   const user = useAttendanceGuard([...ROLES]);
@@ -98,15 +98,15 @@ interface EncSummary {
 /** Each step in order, with who acts next - for watching where cases are held up. */
 const STEPS: Record<"temporary" | "permanent", { status: string; label: string; next: string | null }[]> = {
   temporary: [
-    { status: "registered", label: "Registered", next: "Staff: serve 24-hour notice" },
+    { status: "registered", label: "Registered - notice generated", next: "Nodal: print notice / Staff: serve it" },
     { status: "notice_served", label: "24-hour notice served", next: "Staff: record removal / City Manager: fine after 24 h" },
     { status: "fine_imposed", label: "Fine imposed", next: null },
     { status: "removed", label: "Removed", next: null },
     { status: "closed", label: "Closed", next: null },
   ],
   permanent: [
-    { status: "registered", label: "Registered", next: "City Manager: issue notice" },
-    { status: "notice_issued", label: "Notice issued", next: "Staff: serve notice" },
+    { status: "registered", label: "Registered (older cases)", next: "City Manager: issue notice" },
+    { status: "notice_issued", label: "Notice generated", next: "Nodal: print notice / Staff: serve it" },
     { status: "notice_served", label: "Notice served", next: "City Manager: order Amin's measurement" },
     { status: "measurement_pending", label: "Amin's report awaited", next: "Staff: upload Amin's report" },
     { status: "ready_for_order", label: "Ready for final order", next: "City Manager: pass final order" },

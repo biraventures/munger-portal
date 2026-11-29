@@ -10,7 +10,7 @@ import { call, type EncroachmentDetail } from "@/lib/enforcement-api";
 import { Card, ErrorLine, MediaUpload, MediaView, StatusPill, Timeline, fmtDate, fmtDateTime, inputClass, labelClass, outlineBtn, primaryBtn, printDocument } from "@/components/enforcement/parts";
 import { FineSection } from "@/components/enforcement/fine";
 
-const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"] as const;
+const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
 
 /** Small helper: runs an action, shows its error under the form, reloads the case when it works. */
 function useAction(reload: () => void) {
@@ -115,24 +115,32 @@ function TempNotice({ d, writer, reload, deadlinePassed }: { d: EncroachmentDeta
   const [text, setText] = useState("");
   const { busy, error, run } = useAction(reload);
 
-  if (n) {
+  // The notice generated when the case was reported: print it from the notices page, serve it, then upload the proof.
+  const printLink = n && n.period_hours != null && !n.served_at && (
+    <p className="mb-3 text-sm text-slate-600">
+      Notice generated {fmtDateTime(n.issued_at)} in the name of the City Manager ({n.printed_count ? `printed ${n.printed_count}x` : <b className="text-red-700">not printed yet</b>}).{" "}
+      <Link className="inline-flex items-center gap-1 font-semibold text-nnm-blue underline" href={`/attendance/enforcement-notices?q=${encodeURIComponent(c.case_no)}`}><Printer className="h-3.5 w-3.5" /> Print notice</Link>
+    </p>
+  );
+  if (n?.served_at) {
     return (
       <Card title="24-hour notice" tone={deadlinePassed && c.status === "notice_served" ? "warn" : "default"}>
-        <p className="text-sm">Served {fmtDateTime(n.served_at ?? n.issued_at)} by {n.issued_by_name}. Remove by <b>{fmtDateTime(n.deadline_at)}</b>.</p>
+        <p className="text-sm">Served {fmtDateTime(n.served_at)} by {n.served_by_name ?? n.issued_by_name}. Remove by <b>{fmtDateTime(n.deadline_at)}</b>.</p>
         {c.status === "notice_served" && <p className="mt-1 text-sm">{deadlinePassed ? "The 24 hours are over and the encroachment is not recorded as removed." : "Within the 24 hours."}</p>}
-        {n.notice_text && <p className="mt-2 text-sm text-slate-600">{n.notice_text}</p>}
+        {n.notice_text && <p className="mt-2 whitespace-pre-line text-sm text-slate-600">{n.notice_text}</p>}
         <div className="mt-3"><MediaView link={n.proof_link} kind={n.proof_mode === "miking_video" ? "video" : "photo"} label={n.proof_mode === "miking_video" ? "Miking video (proof)" : "Photo of notice (proof)"} /></div>
       </Card>
     );
   }
-  if (!writer) return <Card title="24-hour notice"><p className="text-sm text-slate-500">Notice not yet served.</p></Card>;
+  if (!writer) return <Card title="24-hour notice">{printLink}<p className="text-sm text-slate-500">Notice not yet served.</p></Card>;
   return (
     <Card title="Serve 24-hour notice">
+      {printLink}
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!media) return; run(() => call("POST", `/encroachment/cases/${c.id}/notice/temporary`, { proofMode: mode, proofMediaId: media, noticeText: text || null })); }}>
         <div>
           <label className={labelClass}>Proof of notice</label>
           <select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setMedia(null); }} className={inputClass}>
-            <option value="notice_photo">Photo of the notice</option>
+            <option value="notice_photo">Photo of the signed receiving strip / notice</option>
             <option value="miking_video">Video of miking in the area</option>
           </select>
         </div>
@@ -206,17 +214,29 @@ function NoticeCard({ d, officer, writer, reload, permNoticeServed }: { d: Encro
       </Card>
     );
   }
+  const generated = n.period_hours != null;
   const print = () => printDocument("Notice to Remove Encroachment", [{ heading: "Case no.", text: c.case_no }, { heading: "To", text: `${c.encroacher_name}\n${c.encroacher_address ?? ""}\nPhone: ${c.encroacher_phone}` }, { heading: "Place", text: c.location_text }, { heading: "Date", text: fmtDate(n.issued_at) }, { text: n.notice_text ?? "" }], "City Manager\nNagar Nigam Munger");
   return (
     <Card title="Notice to encroacher" tone={permNoticeServed ? "ok" : "default"}>
       <p className="whitespace-pre-line text-sm text-slate-700">{n.notice_text}</p>
-      <p className="mt-2 text-xs text-slate-500">Prepared {fmtDateTime(n.issued_at)} by {n.issued_by_name}</p>
-      <button className={`${outlineBtn} mt-3`} onClick={print}><Printer className="h-4 w-4" /> Print for signature</button>
+      {generated ? (
+        <>
+          <p className="mt-2 text-xs text-slate-500">
+            Generated {fmtDateTime(n.issued_at)} in the name of the City Manager - remove within {Math.round((n.period_hours ?? 0) / 24)} days of service. {n.printed_count ? `Printed ${n.printed_count}x.` : "Not printed yet."}
+          </p>
+          <Link className={`${outlineBtn} mt-3`} href={`/attendance/enforcement-notices?q=${encodeURIComponent(c.case_no)}`}><Printer className="h-4 w-4" /> Print notice</Link>
+        </>
+      ) : (
+        <>
+          <p className="mt-2 text-xs text-slate-500">Prepared {fmtDateTime(n.issued_at)} by {n.issued_by_name}</p>
+          <button className={`${outlineBtn} mt-3`} onClick={print}><Printer className="h-4 w-4" /> Print for signature</button>
+        </>
+      )}
       {permNoticeServed ? (
-        <div className="mt-3"><p className="text-sm text-green-700">Served {fmtDateTime(n.served_at)}{n.served_by_name ? ` by ${n.served_by_name}` : ""}.</p><MediaView link={n.proof_link} kind="photo" label="Signed / acknowledged copy" /></div>
+        <div className="mt-3"><p className="text-sm text-green-700">Served {fmtDateTime(n.served_at)}{n.served_by_name ? ` by ${n.served_by_name}` : ""}.{n.deadline_at ? ` Time given ends ${fmtDateTime(n.deadline_at)}.` : ""}</p><MediaView link={n.proof_link} kind="photo" label="Signed / acknowledged copy" /></div>
       ) : writer ? (
         <form className="mt-4 space-y-3 border-t border-slate-200 pt-4" onSubmit={(e) => { e.preventDefault(); if (signed) run(() => call("POST", `/encroachment/cases/${c.id}/notice/permanent/served`, { signedCopyMediaId: signed })); }}>
-          <MediaUpload required label="Photo / scan of the signed notice as served" module="encroachment" purpose="signed_notice" accept="image/*,application/pdf" onUploaded={(m) => setSigned(m ? m.id : null)} />
+          <MediaUpload required label="Photo / scan of the signed receiving strip / notice as served" module="encroachment" purpose="signed_notice" accept="image/*,application/pdf" onUploaded={(m) => setSigned(m ? m.id : null)} />
           <button disabled={busy || !signed} className={primaryBtn}>Mark notice served</button>
           <ErrorLine message={error} />
         </form>

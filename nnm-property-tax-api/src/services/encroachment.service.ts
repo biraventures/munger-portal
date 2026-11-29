@@ -6,6 +6,7 @@ import {
   ENCROACHMENT_OFFICER, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
   type FineInput,
 } from "./enforcementCommon.service";
+import { PERMANENT_NOTICE_DAYS, encroachmentNoticeText } from "./enforcementNotice.service";
 
 const isOfficer = (a: AttendanceTokenPayload) => ENCROACHMENT_OFFICER.includes(a.role);
 /** Field staff see only the cases they registered; the officer and the Commissioner / DMC see all. */
@@ -58,6 +59,14 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
       [caseNo, input.kind, input.ward?.trim() || null, location, description, gps.lat, gps.lng, name, phone,
        input.encroacherAddress?.trim() || null, photoId, actor.username, actor.displayName]);
     await logEvent(client, rows[0]!.id, "registered", `${input.kind === "temporary" ? "Temporary" : "Permanent"} encroachment marked at ${location}`, actor);
+    // The notice is generated straight away, in the name of the City Manager, for printing (enforcementNotice.service).
+    const kind = input.kind as "temporary" | "permanent";
+    await client.query(
+      `INSERT INTO encroachment_notices (case_id, notice_type, notice_text, issued_by_name, period_hours) VALUES ($1, $2, $3, 'City Manager', $4)`,
+      [rows[0]!.id, kind === "temporary" ? "temporary_24h" : "permanent", encroachmentNoticeText(kind), kind === "temporary" ? 24 : PERMANENT_NOTICE_DAYS * 24],
+    );
+    if (kind === "permanent") await client.query(`UPDATE encroachment_cases SET status = 'notice_issued' WHERE id = $1`, [rows[0]!.id]);
+    await logEvent(client, rows[0]!.id, "notice_generated", `Notice generated (${kind === "temporary" ? "24 hours" : `${PERMANENT_NOTICE_DAYS} days`} from service) - to print and serve`, actor);
     await client.query("COMMIT");
     return { id: rows[0]!.id, caseNo };
   } catch (err) {
@@ -157,12 +166,19 @@ export async function serveTemporaryNotice(id: number, input: { proofMode: strin
     if (c.kind !== "temporary") throw ApiError.badRequest("A 24-hour notice applies to temporary encroachments only.");
     if (c.status !== "registered") throw ApiError.badRequest("The notice has already been served for this case.");
     const mediaId = input.proofMode === "notice_photo"
-      ? await requireMedia(client, input.proofMediaId, "encroachment", ["photo"], ["notice_photo"])
+      ? await requireMedia(client, input.proofMediaId, "encroachment", ["photo"], ["notice_photo", "notice_receipt"])
       : await requireMedia(client, input.proofMediaId, "encroachment", ["video"], ["miking_video"]);
-    await client.query(
-      `INSERT INTO encroachment_notices (case_id, notice_type, notice_text, proof_mode, proof_media_id, issued_by_name, issued_at, served_at, served_by_name, deadline_at)
-       VALUES ($1,'temporary_24h',$2,$3,$4,$5, now(), now(), $5, now() + interval '24 hours')`,
-      [id, input.noticeText?.trim() || null, input.proofMode, mediaId, actor.displayName]);
+    // The notice generated when the case was reported (if any) is the one served; older cases get one now.
+    const gen = await client.query(
+      `UPDATE encroachment_notices SET proof_mode = $2, proof_media_id = $3, served_at = now(), served_by_name = $4, deadline_at = now() + interval '24 hours'
+        WHERE case_id = $1 AND notice_type = 'temporary_24h' AND served_at IS NULL`,
+      [id, input.proofMode, mediaId, actor.displayName]);
+    if (!gen.rowCount) {
+      await client.query(
+        `INSERT INTO encroachment_notices (case_id, notice_type, notice_text, proof_mode, proof_media_id, issued_by_name, issued_at, served_at, served_by_name, deadline_at)
+         VALUES ($1,'temporary_24h',$2,$3,$4,$5, now(), now(), $5, now() + interval '24 hours')`,
+        [id, input.noticeText?.trim() || null, input.proofMode, mediaId, actor.displayName]);
+    }
     await client.query(`UPDATE encroachment_cases SET status = 'notice_served' WHERE id = $1`, [id]);
     await logEvent(client, id, "notice_served", `24-hour notice served (${input.proofMode === "notice_photo" ? "photo of notice" : "video of miking"}); removal due within 24 hours`, actor);
     await client.query("COMMIT");
@@ -312,8 +328,11 @@ export function markPermanentNoticeServed(id: number, input: { signedCopyMediaId
     const n = await client.query<{ id: string; served_at: Date | null }>(`SELECT id, served_at FROM encroachment_notices WHERE case_id = $1 AND notice_type = 'permanent' FOR UPDATE`, [id]);
     if (!n.rows[0]) throw ApiError.badRequest("The notice has not been issued yet.");
     if (n.rows[0].served_at) throw ApiError.badRequest("The notice is already marked as served.");
-    const media = await requireMedia(client, input.signedCopyMediaId, "encroachment", ["photo", "document"], ["signed_notice"]);
-    await client.query(`UPDATE encroachment_notices SET served_at = now(), served_by_name = $2, proof_mode = 'signed_copy', proof_media_id = $3 WHERE id = $1`, [n.rows[0].id, actor.displayName, media]);
+    const media = await requireMedia(client, input.signedCopyMediaId, "encroachment", ["photo", "document"], ["signed_notice", "notice_receipt"]);
+    await client.query(
+      `UPDATE encroachment_notices SET served_at = now(), served_by_name = $2, proof_mode = 'signed_copy', proof_media_id = $3,
+              deadline_at = CASE WHEN period_hours IS NOT NULL THEN now() + make_interval(hours => period_hours) END WHERE id = $1`,
+      [n.rows[0].id, actor.displayName, media]);
     await logEvent(client, id, "notice_served", "Signed notice served on the encroacher", actor);
   });
 }

@@ -8,7 +8,7 @@ import { useAttendanceGuard } from "@/lib/use-attendance-guard";
 import { call, type MikingVideo, type MobileCourtCaseSummary } from "@/lib/enforcement-api";
 import { Card, ErrorLine, GpsField, MediaUpload, MediaView, StatusPill, STATUS_LABELS, fmtDate, fmtDateTime, inputClass, labelClass, primaryBtn } from "@/components/enforcement/parts";
 
-const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin"] as const;
+const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
 
 export default function MobileCourtPage() {
   const user = useAttendanceGuard([...ROLES]);
@@ -91,7 +91,7 @@ export default function MobileCourtPage() {
 }
 
 function NewViolation({ types, onDone }: { types: string[]; onDone: () => void }) {
-  const [f, setF] = useState({ violatorName: "", violatorPhone: "", violatorEmail: "", violationType: "", description: "", ward: "", locationText: "" });
+  const [f, setF] = useState({ violatorName: "", violatorPhone: "", violatorEmail: "", violationType: "", description: "", ward: "", locationText: "", rectifyHours: "72" });
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +104,7 @@ function NewViolation({ types, onDone }: { types: string[]; onDone: () => void }
     setBusy(true);
     setError(null);
     try {
-      await call("POST", "/mobile-court/cases", { ...f, description: f.description || null, ward: f.ward || null, latitude: gps.lat, longitude: gps.lng, evidenceMediaId: photo });
+      await call("POST", "/mobile-court/cases", { ...f, rectifyHours: Number(f.rectifyHours), description: f.description || null, ward: f.ward || null, latitude: gps.lat, longitude: gps.lng, evidenceMediaId: photo });
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save.");
@@ -118,6 +118,8 @@ function NewViolation({ types, onDone }: { types: string[]; onDone: () => void }
         <div><label className={labelClass}>Email</label><input required type="email" value={f.violatorEmail} onChange={set("violatorEmail")} className={inputClass} /></div>
         <div><label className={labelClass}>Type of violation</label>
           <select required value={f.violationType} onChange={set("violationType")} className={inputClass}><option value="">Select...</option>{types.map((t) => <option key={t}>{t}</option>)}</select></div>
+        <div><label className={labelClass}>Time to rectify (on the notice)</label>
+          <select required value={f.rectifyHours} onChange={set("rectifyHours")} className={inputClass}><option value="24">24 hours</option><option value="72">3 days</option></select></div>
         <div><label className={labelClass}>Ward (optional)</label><input value={f.ward} onChange={set("ward")} className={inputClass} /></div>
         <div><label className={labelClass}>Location / landmark</label><input required value={f.locationText} onChange={set("locationText")} className={inputClass} /></div>
         <div className="sm:col-span-2"><label className={labelClass}>Details (optional)</label><textarea rows={2} value={f.description} onChange={set("description")} className={inputClass} /></div>
