@@ -430,7 +430,9 @@ export default function AdminDashboardPage() {
                         ? `${tlPrint.toPrint} notice(s) to print${tlPrint.secondNotices ? `, incl. ${tlPrint.secondNotices} automatic second notice(s)` : ""}.`
                         : showTlSurvey
                           ? "End-of-day printing of today's notices and automatic second notices, for signature."
-                          : "Print the Tax Collectors' notices and automatic second notices - signed by you."}
+                          : admin.role === "city_manager"
+                            ? "Print the Tax Collectors' notices and automatic second notices - signed by you."
+                            : "Print the Tax Collectors' notices and automatic second notices - put up for the City Manager's signature."}
                       {tlPrint?.legalActionDue ? ` ${tlPrint.legalActionDue} business(es) due for legal action.` : ""}
                     </p>
                   </Link>

@@ -9,8 +9,8 @@ import { useAdminGuard } from "@/lib/use-admin-guard";
 import { printElementInNewWindow } from "@/lib/print-in-new-window";
 import { fetchPrintQueue, markNoticesPrinted, type TlNotice } from "@/lib/tl-notice-api";
 
-// The Tax Collector prints their businesses' notices (for the City Manager's signature); the Trade Licence Prabhari and
-// the City Manager print every notice and sign it themselves.
+// The Tax Collector prints their businesses' notices; the Stall Prabhari (Trade Licence Nodal) and the City Manager print
+// every notice. All are issued in the name of, and signed by, the City Manager.
 const PRINT_ROLES = ["tax_collector", "stall_prabhari", "city_manager"];
 
 export default function TlNoticesPrintPage() {
@@ -68,9 +68,10 @@ export default function TlNoticesPrintPage() {
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <h1 className="mb-1 text-2xl font-semibold text-slate-900">Print Trade Licence Notices</h1>
         <p className="mb-6 text-sm text-slate-500">
-          Notices from your visits, plus second notices raised automatically where the 14 days ran out. Print them at the end of the day for
-          the City Manager&apos;s signature. Give the top half to the business; get the bottom half signed as received, then photograph it
-          under &quot;All my visits&quot; (Receiving copy).{" "}
+          {admin.role === "tax_collector" ? "Notices from your visits" : "Notices from the Tax Collectors' visits"}, plus second notices
+          raised automatically where the 14 days ran out. Print them at the end of the day for the City Manager&apos;s signature - every
+          notice is issued in the name of the City Manager. Give the top half to the business; get the bottom half signed as received, then
+          photograph it under &quot;All my visits&quot; (Receiving copy).{" "}
           <Link href="/admin/tl-notices" className="font-semibold text-nnm-blue hover:underline">
             All my visits →
           </Link>
@@ -147,7 +148,7 @@ export default function TlNoticesPrintPage() {
             </table>
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-4">
               <div ref={sheetRef}>
-                <TlNoticePages notices={notices} printerRole={admin.role} />
+                <TlNoticePages notices={notices} />
               </div>
             </div>
           </>

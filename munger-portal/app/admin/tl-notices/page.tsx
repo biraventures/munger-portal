@@ -681,7 +681,7 @@ export default function TlNoticesPage() {
         {reprint && (
           <div className="hidden">
             <div id="tl-reprint">
-              <TlNoticePages notices={[reprint]} printerRole={admin.role} />
+              <TlNoticePages notices={[reprint]} />
             </div>
           </div>
         )}
