@@ -11,7 +11,7 @@ import { useAttendanceGuard } from "@/lib/use-attendance-guard";
 import { useAttendanceLang } from "@/lib/attendance-i18n";
 import { transliterateName } from "@/lib/hindi-name-transliterate";
 
-const CORE_ATTENDANCE_ROLES = ["sanitation_officer", "sanitation_prabhari", "attendance_admin"];
+const CORE_ATTENDANCE_ROLES = ["apswmo", "sanitation_prabhari", "attendance_admin"];
 
 const STRINGS = {
   en: {
@@ -126,7 +126,7 @@ const STRINGS = {
   },
 };
 
-const FACE_ROLES = ["sanitation_prabhari", "apswmo", "sanitation_officer", "attendance_admin"];
+const FACE_ROLES = ["sanitation_prabhari", "apswmo", "attendance_admin"];
 
 // Project engineers - also the older fleet / street light / pyau JE and AE logins (they are the Mechanical JE / AE there).
 const ENGINEER_PROJECT_ROLES = [
@@ -144,14 +144,14 @@ const ENGINEER_PROJECT_ROLES = [
 const PROJECT_ROLES = [...ENGINEER_PROJECT_ROLES, "municipal_commissioner", "deputy_municipal_commissioner", "yojana_prabhari", "attendance_admin"];
 // The submersible dashboard and street light reports (moved from the admin portal's JE / AE - Mechanical logins).
 const MECH_VIEW_ROLES = ["je_mechanical", "ae_mechanical", "municipal_commissioner", "deputy_municipal_commissioner", "city_manager", "attendance_admin"];
-const NAME_CORRECTION_ROLES = ["attendance_admin", "sanitation_officer", "apswmo", "sanitation_prabhari"];
+const NAME_CORRECTION_ROLES = ["attendance_admin", "apswmo", "sanitation_prabhari"];
 
 /** Logins that print the encroachment / mobile court notices (see /attendance/enforcement-notices). */
 const NOTICE_PRINTERS: string[] = ["city_manager", "enforcement_nodal", "encroachment_staff", "mobile_court_staff", "apswmo"];
 
 export default function AttendanceDashboardPage() {
   const user = useAttendanceGuard([
-    "sanitation_officer",
+    "apswmo",
     "sanitation_prabhari",
     "attendance_admin",
     "junior_engineer",
@@ -180,16 +180,14 @@ export default function AttendanceDashboardPage() {
     "mayor",
     "deputy_mayor",
     "ward_parshad",
-    // Same gap as above: apswmo had a login and an "apswmo"-gated card
+    // Same gap as above: apswmo had a login and an -gated card
     // right here on this dashboard (Deactivated Staff, and now Correct
     // Hindi Names) but wasn't in this list, so that role also bounced
     // straight back to the login page before ever reaching either one.
-    "apswmo",
     // Encroachment removal (City Manager) and mobile court (APSWMO) field staff - migration 122.
     "encroachment_staff",
     "mobile_court_staff",
-    "enforcement_nodal",
-  ]);
+    "enforcement_nodal"]);
 
   const { lang } = useAttendanceLang();
   const s = STRINGS[lang];
@@ -370,7 +368,7 @@ export default function AttendanceDashboardPage() {
               "junior_engineer",
               "assistant_engineer_mechanical",
               "maintenance_nodal_clerk",
-              "sanitation_officer",
+              "apswmo",
               "sanitation_prabhari",
             ].includes(user.role) && (
               <Link href="/attendance/manage-assets" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">

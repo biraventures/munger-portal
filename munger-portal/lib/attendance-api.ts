@@ -740,7 +740,7 @@ export interface NameCorrectionEntry {
   wardId: number;
 }
 
-/** attendance_admin, sanitation_officer, apswmo, or sanitation_prabhari - the Hindi-name correction screen's minimal staff list (@see /attendance/correct-names). */
+/** attendance_admin, apswmo, or sanitation_prabhari - the Hindi-name correction screen's minimal staff list (@see /attendance/correct-names). */
 export async function fetchFieldStaffNames(): Promise<NameCorrectionEntry[]> {
   const res = await fetch(`${API_BASE_URL}/attendance/staff/names`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Could not load staff list.");
@@ -789,7 +789,7 @@ export async function deleteFieldStaff(id: number): Promise<void> {
   }
 }
 
-/** attendance_admin OR sanitation_officer - edits a staff member's name, Unique ID, and father's name. */
+/** attendance_admin OR apswmo - edits a staff member's name, Unique ID, and father's name. */
 export async function updateFieldStaffDetails(
   id: number,
   name: string,
@@ -811,7 +811,7 @@ export async function updateFieldStaffDetails(
 /**
  * Corrects the auto-transliterated Hindi display name (null clears
  * the override, reverting to the on-the-fly guess). Open to
- * attendance_admin, sanitation_officer, apswmo, and
+ * attendance_admin, apswmo, and
  * sanitation_prabhari - wider than updateFieldStaffDetails above.
  */
 export async function updateFieldStaffNameHi(id: number, nameHi: string | null): Promise<FieldStaffSummary> {
@@ -827,7 +827,7 @@ export async function updateFieldStaffNameHi(id: number, nameHi: string | null):
   return (await res.json()).staff;
 }
 
-/** attendance_admin OR sanitation_officer - moves a worker to a different ward (and optionally shift). */
+/** attendance_admin OR apswmo - moves a worker to a different ward (and optionally shift). */
 export async function transferFieldStaff(id: number, wardId: number, shiftId: number | null): Promise<FieldStaffSummary> {
   const res = await fetch(`${API_BASE_URL}/attendance/staff/${id}/transfer`, {
     method: "PATCH",
@@ -937,7 +937,7 @@ export async function fetchAllFieldDrivers(): Promise<FieldDriverSummary[]> {
   return data.drivers;
 }
 
-/** attendance_admin, sanitation_officer, apswmo, or sanitation_prabhari - see fetchFieldStaffNames's comment; same purpose, driver table. */
+/** attendance_admin, apswmo, or sanitation_prabhari - see fetchFieldStaffNames's comment; same purpose, driver table. */
 export async function fetchFieldDriverNames(): Promise<NameCorrectionEntry[]> {
   const res = await fetch(`${API_BASE_URL}/attendance/drivers/names`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Could not load driver list.");
@@ -990,7 +990,7 @@ export async function assignFieldDriver(id: number, assetId: number | null, supe
   return data.driver;
 }
 
-/** attendance_admin OR sanitation_officer - moves a driver to a different ward (and optionally shift). */
+/** attendance_admin OR apswmo - moves a driver to a different ward (and optionally shift). */
 export async function transferFieldDriver(id: number, wardId: number, shiftId: number | null): Promise<FieldDriverSummary> {
   const res = await fetch(`${API_BASE_URL}/attendance/drivers/${id}/transfer`, {
     method: "PATCH",
@@ -1005,7 +1005,7 @@ export async function transferFieldDriver(id: number, wardId: number, shiftId: n
   return data.driver;
 }
 
-/** attendance_admin OR sanitation_officer - edits a driver's name, Unique ID, driving license number, and father's name. */
+/** attendance_admin OR apswmo - edits a driver's name, Unique ID, driving license number, and father's name. */
 export async function updateFieldDriverDetails(
   id: number,
   name: string,
@@ -1320,7 +1320,7 @@ export async function fetchAllFieldAssistants(): Promise<FieldAssistantSummary[]
   return data.assistants;
 }
 
-/** attendance_admin, sanitation_officer, apswmo, or sanitation_prabhari - see fetchFieldStaffNames's comment; same purpose, assistant table. */
+/** attendance_admin, apswmo, or sanitation_prabhari - see fetchFieldStaffNames's comment; same purpose, assistant table. */
 export async function fetchFieldAssistantNames(): Promise<NameCorrectionEntry[]> {
   const res = await fetch(`${API_BASE_URL}/attendance/assistants/names`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Could not load assistant list.");
@@ -1357,7 +1357,7 @@ export async function setFieldAssistantActive(id: number, active: boolean): Prom
   if (!res.ok) throw new Error("Could not update assistant status.");
 }
 
-/** attendance_admin OR sanitation_officer - moves an assistant to a different ward (and optionally shift). */
+/** attendance_admin OR apswmo - moves an assistant to a different ward (and optionally shift). */
 export async function transferFieldAssistant(id: number, wardId: number, shiftId: number | null): Promise<FieldAssistantSummary> {
   const res = await fetch(`${API_BASE_URL}/attendance/assistants/${id}/transfer`, {
     method: "PATCH",
@@ -1372,7 +1372,7 @@ export async function transferFieldAssistant(id: number, wardId: number, shiftId
   return data.assistant;
 }
 
-/** attendance_admin OR sanitation_officer - edits an assistant's name, Unique ID, and father's name. */
+/** attendance_admin OR apswmo - edits an assistant's name, Unique ID, and father's name. */
 export async function updateFieldAssistantDetails(
   id: number,
   name: string,

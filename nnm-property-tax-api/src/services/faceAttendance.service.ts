@@ -28,8 +28,8 @@ import type { AttendanceRole, AttendanceTokenPayload } from "../types/attendance
  */
 
 export const FACE_MARK_ROLES: AttendanceRole[] = ["jamadar", "sanitation_prabhari", "apswmo", "attendance_admin"];
-export const FACE_ENROL_ROLES: AttendanceRole[] = ["sanitation_prabhari", "apswmo", "sanitation_officer", "attendance_admin"];
-export const FACE_REVIEW_ROLES: AttendanceRole[] = ["sanitation_officer", "sanitation_prabhari", "apswmo", "attendance_admin"];
+export const FACE_ENROL_ROLES: AttendanceRole[] = ["sanitation_prabhari", "apswmo", "attendance_admin"];
+export const FACE_REVIEW_ROLES: AttendanceRole[] = ["apswmo", "sanitation_prabhari", "attendance_admin"];
 
 const CHALLENGE_TTL_MS = 2 * 60 * 1000;
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;

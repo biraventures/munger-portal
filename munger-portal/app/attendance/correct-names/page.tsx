@@ -66,7 +66,7 @@ const STRINGS = {
 };
 
 export default function CorrectNamesPage() {
-  const user = useAttendanceGuard(["attendance_admin", "sanitation_officer", "apswmo", "sanitation_prabhari"]);
+  const user = useAttendanceGuard(["attendance_admin", "apswmo", "sanitation_prabhari"]);
   const { lang } = useAttendanceLang();
   const s = STRINGS[lang];
 

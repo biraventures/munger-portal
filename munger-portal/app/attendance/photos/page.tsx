@@ -11,7 +11,7 @@ function todayIsoDate(): string {
 }
 
 export default function AttendancePhotosPage() {
-  const user = useAttendanceGuard(["sanitation_officer", "sanitation_prabhari", "attendance_admin"]);
+  const user = useAttendanceGuard(["apswmo", "sanitation_prabhari", "attendance_admin"]);
   const [date, setDate] = useState(todayIsoDate());
   const [wards, setWards] = useState<WardPhotoInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);

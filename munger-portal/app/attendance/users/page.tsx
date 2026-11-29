@@ -21,7 +21,7 @@ const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
 const ALL_ROLES: AttendanceRole[] = [
   "jamadar",
   "driver_supervisor",
-  "sanitation_officer",
+  "apswmo",
   "sanitation_prabhari",
   "attendance_admin",
   "ward_parshad",

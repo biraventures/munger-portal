@@ -1,7 +1,6 @@
 export type AttendanceRole =
   | "jamadar"
   | "driver_supervisor"
-  | "sanitation_officer"
   | "sanitation_prabhari"
   | "attendance_admin"
   | "junior_engineer"
@@ -33,7 +32,6 @@ export type AttendanceRole =
 export const ATTENDANCE_ROLES: AttendanceRole[] = [
   "jamadar",
   "driver_supervisor",
-  "sanitation_officer",
   "sanitation_prabhari",
   "attendance_admin",
   "junior_engineer",
@@ -66,7 +64,6 @@ export const ATTENDANCE_ROLES: AttendanceRole[] = [
 export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
   jamadar: "Jamadar",
   driver_supervisor: "Driver Supervisor",
-  sanitation_officer: "Sanitation Officer",
   sanitation_prabhari: "Sanitation Prabhari",
   attendance_admin: "Attendance Admin",
   junior_engineer: "Junior Engineer",
@@ -82,7 +79,7 @@ export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
   pyau_je: "Junior Engineer (Pyau)",
   pyau_ae: "Assistant Engineer (Pyau)",
   pyau_contractor: "Maintenance Contractor (Pyau)",
-  apswmo: "APSWMO",
+  apswmo: "APSWMO (Sanitation Officer)",
   ward_parshad: "Ward Parshad",
   mayor: "Mayor",
   deputy_mayor: "Deputy Mayor",
@@ -101,7 +98,6 @@ export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
  * ward_parshad is ward-scoped - they only report faults for their own ward. mayor/deputy_mayor are cross-ward - they report for any ward, same as the other oversight-style roles. */
 export const WARD_SCOPED_ROLES: AttendanceRole[] = ["jamadar", "driver_supervisor", "ward_parshad"];
 export const CROSS_WARD_ROLES: AttendanceRole[] = [
-  "sanitation_officer",
   "sanitation_prabhari",
   "attendance_admin",
   "junior_engineer",

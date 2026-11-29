@@ -31,7 +31,7 @@ import Sanscript from "@indic-transliteration/sanscript";
  * Even patched, the fallback still can't resolve the vowel-length
  * ambiguity above for a name part it doesn't recognise - that
  * residual uncertainty is why FieldStaffSummary.nameHi exists as an
- * editable override: attendance_admin/sanitation_officer/apswmo/
+ * editable override: attendance_admin/apswmo/
  * sanitation_prabhari can correct a wrong guess once, after which
  * this function is never consulted for that record again.
  */

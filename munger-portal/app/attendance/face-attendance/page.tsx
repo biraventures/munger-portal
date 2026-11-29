@@ -32,8 +32,8 @@ import {
 } from "@/lib/face-attendance-api";
 
 const MARK_ROLES: AttendanceRole[] = ["sanitation_prabhari", "apswmo", "attendance_admin"];
-const ENROL_ROLES: AttendanceRole[] = ["sanitation_prabhari", "apswmo", "sanitation_officer", "attendance_admin"];
-const REVIEW_ROLES: AttendanceRole[] = ["sanitation_officer", "sanitation_prabhari", "apswmo", "attendance_admin"];
+const ENROL_ROLES: AttendanceRole[] = ["sanitation_prabhari", "apswmo", "attendance_admin"];
+const REVIEW_ROLES: AttendanceRole[] = ["apswmo", "sanitation_prabhari", "attendance_admin"];
 
 type Tab = "mark" | "enrol" | "review" | "summary";
 

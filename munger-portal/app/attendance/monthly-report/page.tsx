@@ -12,7 +12,7 @@ const MONTH_NAMES = [
 ];
 
 export default function MonthlyReportPage() {
-  const user = useAttendanceGuard(["sanitation_officer", "attendance_admin"]);
+  const user = useAttendanceGuard(["apswmo", "attendance_admin"]);
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
