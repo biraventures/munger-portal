@@ -11,7 +11,8 @@ import { WARDS } from "@/lib/new-holding-api";
 import { ErrorLine, MediaUpload, MediaView, fmtDateTime, inputClass, primaryBtn } from "@/components/enforcement/parts";
 import { NoticeSheets, noticeKey as key, type EnforcementNotice } from "@/components/enforcement/notice-sheets";
 
-// Notices generated when an encroachment / mobile court case is reported, issued in the name of the City Manager.
+// Notices generated when an encroachment / mobile court case is reported, issued in the name of the City Manager
+// (encroachment) or the APSWMO (mobile court).
 // Printed two to an A4 sheet, each with a receiving strip: City Manager, Nodal, field staff (their own cases), APSWMO.
 const ROLES = ["city_manager", "enforcement_nodal", "encroachment_staff", "mobile_court_staff", "apswmo"] as const;
 
@@ -152,8 +153,8 @@ function NoticesPage() {
             <h1 className="text-2xl font-semibold text-slate-900">Encroachment / Mobile Court Notices</h1>
             <p className="mt-1 text-sm text-slate-500">
               A notice is generated as soon as a case is reported. Print them - two to an A4 sheet, each with a receiving strip - put them
-              up for the City Manager&apos;s signature and serve them. The time given runs from service: upload the signed receiving strip
-              on the case.
+              up for signature (encroachment: City Manager; mobile court: APSWMO) and serve them. The time given runs from service: upload
+              the signed receiving strip on the case.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

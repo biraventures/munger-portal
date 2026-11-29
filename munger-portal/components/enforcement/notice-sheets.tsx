@@ -81,7 +81,10 @@ function Notice({ n }: { n: EnforcementNotice }) {
       <p className="mt-3">{hi}</p>
       <p className="mt-2">{en}</p>
       <div className="mt-12 text-right">
-        <p className="font-semibold">नगर प्रबंधक (सिटी मैनेजर) / City Manager</p>
+        {/* Encroachment: in the name of the City Manager; mobile court: in the name of the APSWMO. */}
+        <p className="font-semibold">
+          {mc ? "सहायक लोक स्वच्छता एवं अपशिष्ट प्रबंधन पदाधिकारी / APSWMO" : "नगर प्रबंधक (सिटी मैनेजर) / City Manager"}
+        </p>
         <p>मुंगेर नगर निगम / Munger Nagar Nigam</p>
       </div>
     </div>

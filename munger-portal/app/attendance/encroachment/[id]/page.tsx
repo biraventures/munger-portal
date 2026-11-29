@@ -10,7 +10,7 @@ import { call, type EncroachmentDetail } from "@/lib/enforcement-api";
 import { Card, ErrorLine, MediaUpload, MediaView, StatusPill, Timeline, fmtDate, fmtDateTime, inputClass, labelClass, outlineBtn, primaryBtn, printDocument } from "@/components/enforcement/parts";
 import { FineSection } from "@/components/enforcement/fine";
 
-const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
+const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal", "apswmo"] as const;
 
 /** Small helper: runs an action, shows its error under the form, reloads the case when it works. */
 function useAction(reload: () => void) {

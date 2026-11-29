@@ -9,7 +9,7 @@ import { call, type EncroachmentCaseSummary } from "@/lib/enforcement-api";
 import { WARDS } from "@/lib/new-holding-api";
 import { Card, ErrorLine, GpsField, MediaUpload, StatusPill, fmtDateTime, inputClass, labelClass, primaryBtn, STATUS_LABELS } from "@/components/enforcement/parts";
 
-const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
+const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal", "apswmo"] as const;
 
 export default function EncroachmentListPage() {
   const user = useAttendanceGuard([...ROLES]);

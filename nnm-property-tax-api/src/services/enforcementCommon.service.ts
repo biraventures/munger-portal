@@ -19,6 +19,8 @@ export const ENCROACHMENT_VIEWERS: AttendanceRole[] = [
   "attendance_admin",
   // The Nodal sees every case and prints the notices (enforcementNotice.service).
   "enforcement_nodal",
+  // The APSWMO sees what the City Manager sees (the City Manager keeps the encroachment actions).
+  "apswmo",
 ];
 export const MOBILE_COURT_OFFICER: AttendanceRole[] = ["apswmo"];
 export const MOBILE_COURT_STAFF: AttendanceRole[] = ["mobile_court_staff"];

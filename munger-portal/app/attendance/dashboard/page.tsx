@@ -416,6 +416,8 @@ export default function AttendanceDashboardPage() {
             description={s.grpEnforcementDesc}
             icon={<ShieldAlert className="h-6 w-6" strokeWidth={1.8} />}
             highlight={unprinted > 0}
+            // Enforcement is all the work of these logins - open it straight away.
+            defaultOpen={["apswmo", "encroachment_staff", "mobile_court_staff", "enforcement_nodal"].includes(user.role)}
           >
             {printsNotices && (
               <Link
@@ -429,11 +431,11 @@ export default function AttendanceDashboardPage() {
                   Print Notices{unprinted ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{unprinted}</span> : null}
                 </h3>
                 <p className="text-sm text-slate-500">
-                  Encroachment and mobile court notices generated on reporting - two to an A4 sheet with receiving strips, issued by the City Manager.
+                  Notices generated on reporting - two to an A4 sheet with receiving strips: encroachment in the name of the City Manager, mobile court in the name of the APSWMO.
                 </p>
               </Link>
             )}
-            {["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"].includes(user.role) && (
+            {["city_manager", "apswmo", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"].includes(user.role) && (
               <Link href="/attendance/encroachment" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                   <ShieldAlert className="h-6 w-6" strokeWidth={1.8} />

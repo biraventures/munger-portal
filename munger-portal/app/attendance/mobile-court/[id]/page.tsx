@@ -86,7 +86,7 @@ function Body({ d, videos, officer, writer, reload }: { d: MobileCourtDetail; vi
           <p className="whitespace-pre-line text-sm">{n.notice_text}</p>
           {n.rectify_hours != null ? (
             <p className="mt-2 text-xs text-slate-500">
-              Generated {fmtDateTime(n.issued_at)} in the name of the City Manager - rectify within {n.rectify_hours === 24 ? "24 hours" : "3 days"} of service.{" "}
+              Generated {fmtDateTime(n.issued_at)} in the name of the APSWMO - rectify within {n.rectify_hours === 24 ? "24 hours" : "3 days"} of service.{" "}
               {n.served_at ? <span className="font-semibold text-green-700">Served {fmtDateTime(n.served_at)} by {n.served_by_name} - rectify by {fmtDateTime(n.rectify_by)}.</span> : <span className="font-semibold text-amber-700">Not served yet.</span>}{" "}
               {n.printed_count ? `Printed ${n.printed_count}x.` : "Not printed yet."}
             </p>

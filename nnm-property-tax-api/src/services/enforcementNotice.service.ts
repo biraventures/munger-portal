@@ -5,7 +5,7 @@ import { WARD_NO, signMediaLink, wardNo } from "./enforcementCommon.service";
 
 /**
  * Printed notices of the two enforcement modules. A notice is generated as soon as a case is reported; it is issued in
- * the name of the City Manager and printed two to an A4 sheet (each with a receiving strip) by the City Manager, the
+ * the name of the City Manager (encroachment) or the APSWMO (mobile court) and printed two to an A4 sheet (each with a receiving strip) by the City Manager, the
  * Encroachment / Mobile Court Nodal or the field staff. The time given runs from when the notice is served.
  */
 
@@ -20,7 +20,7 @@ const PRINT_ROLES: Record<string, Array<"encroachment" | "mobile_court">> = {
   enforcement_nodal: ["encroachment", "mobile_court"],
   encroachment_staff: ["encroachment"],
   mobile_court_staff: ["mobile_court"],
-  apswmo: ["mobile_court"],
+  apswmo: ["encroachment", "mobile_court"],
 };
 export const NOTICE_PRINT_ROLES = Object.keys(PRINT_ROLES) as AttendanceRole[];
 /** Field staff print the notices of the cases they reported. */

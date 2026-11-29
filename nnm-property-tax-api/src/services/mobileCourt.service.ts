@@ -97,9 +97,9 @@ export async function recordViolation(input: NewViolationInput, actor: Attendanc
       await logEvent(client, rows[0]!.id, "fine_imposed", `${fineNo}: instant fine Rs ${instant.amount} under ${instant.legalBasis}`, actor);
       return { id: rows[0]!.id, caseNo, fineNo };
     }
-    // The notice is generated straight away, in the name of the City Manager, for printing (enforcementNotice.service).
+    // The notice is generated straight away, in the name of the APSWMO, for printing (enforcementNotice.service).
     await client.query(
-      `INSERT INTO mobile_court_notices (case_id, notice_text, rectify_within_days, rectify_hours, issued_by_name) VALUES ($1, $2, $3, $4, 'City Manager')`,
+      `INSERT INTO mobile_court_notices (case_id, notice_text, rectify_within_days, rectify_hours, issued_by_name) VALUES ($1, $2, $3, $4, 'APSWMO')`,
       [rows[0]!.id, mobileCourtNoticeText(input.violationType, hours), Math.ceil(hours / 24), hours],
     );
     await client.query(`UPDATE mobile_court_cases SET status = 'noticed' WHERE id = $1`, [rows[0]!.id]);
