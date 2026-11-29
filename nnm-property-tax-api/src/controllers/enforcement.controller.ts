@@ -97,8 +97,8 @@ export const encList = asyncHandler(async (req: Request, res: Response) => {
   const q = req.query;
   const actor = actorOf(req);
   const [cases, summary] = await Promise.all([
-    enc.listCases(actor, { kind: String(q.kind ?? ""), status: String(q.status ?? ""), q: String(q.q ?? "") }),
-    enc.caseSummary(actor),
+    enc.listCases(actor, { kind: String(q.kind ?? ""), status: String(q.status ?? ""), q: String(q.q ?? ""), ward: String(q.ward ?? "") }),
+    enc.caseSummary(actor, String(q.ward ?? "")),
   ]);
   res.status(200).json({ cases, summary });
 });
@@ -159,8 +159,8 @@ export const mcOptions = asyncHandler(async (_req: Request, res: Response) => {
 export const mcList = asyncHandler(async (req: Request, res: Response) => {
   const actor = actorOf(req);
   const [cases, summary] = await Promise.all([
-    mc.listCases(actor, { status: String(req.query.status ?? ""), q: String(req.query.q ?? "") }),
-    mc.caseSummary(actor),
+    mc.listCases(actor, { status: String(req.query.status ?? ""), q: String(req.query.q ?? ""), ward: String(req.query.ward ?? "") }),
+    mc.caseSummary(actor, String(req.query.ward ?? "")),
   ]);
   res.status(200).json({ cases, summary });
 });
@@ -186,12 +186,12 @@ export const mcServeNotice = asyncHandler(async (req: Request, res: Response) =>
 export const finesRegister = asyncHandler(async (req: Request, res: Response) => {
   const q = req.query;
   const s = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : undefined);
-  res.status(200).json(await listFines(actorOf(req), { module: s("module"), status: s("status"), kind: s("kind"), from: s("from"), to: s("to"), q: s("q") }));
+  res.status(200).json(await listFines(actorOf(req), { module: s("module"), status: s("status"), kind: s("kind"), from: s("from"), to: s("to"), q: s("q"), ward: s("ward") }));
 });
 
 // ------------------------------------------------------------------ printed notices (both modules)
 export const noticesList = asyncHandler(async (req: Request, res: Response) => {
-  res.status(200).json({ notices: await notices.listPrintableNotices(actorOf(req), { show: String(req.query.show ?? ""), q: String(req.query.q ?? "") }) });
+  res.status(200).json({ notices: await notices.listPrintableNotices(actorOf(req), { show: String(req.query.show ?? ""), q: String(req.query.q ?? ""), ward: String(req.query.ward ?? "") }) });
 });
 export const noticesCount = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json(await notices.unprintedNoticeCount(actorOf(req)));
@@ -215,7 +215,7 @@ export const mcFollowup = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json(await mc.recordFollowup(id(req), { ...b.data, remarks: b.data.remarks ?? undefined }, actorOf(req)));
 });
 export const mcFine = asyncHandler(async (req: Request, res: Response) => {
-  const b = fineSchema.safeParse(req.body);
+  const b = fineSchema.extend({ instant: z.boolean().optional() }).safeParse(req.body);
   if (!b.success) throw bad(b.error);
   res.status(201).json(await mc.imposeFine(id(req), b.data, actorOf(req)));
 });

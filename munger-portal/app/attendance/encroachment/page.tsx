@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { AttendanceHeader } from "@/components/attendance/attendance-header";
 import { useAttendanceGuard } from "@/lib/use-attendance-guard";
 import { call, type EncroachmentCaseSummary } from "@/lib/enforcement-api";
+import { WARDS } from "@/lib/new-holding-api";
 import { Card, ErrorLine, GpsField, MediaUpload, StatusPill, fmtDateTime, inputClass, labelClass, primaryBtn, STATUS_LABELS } from "@/components/enforcement/parts";
 
 const ROLES = ["city_manager", "encroachment_staff", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
@@ -15,6 +16,7 @@ export default function EncroachmentListPage() {
   const [kind, setKind] = useState<"temporary" | "permanent">("temporary");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
+  const [ward, setWard] = useState("");
   const [cases, setCases] = useState<EncroachmentCaseSummary[] | null>(null);
   const [summary, setSummary] = useState<EncSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export default function EncroachmentListPage() {
 
   const load = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ kind, status, q });
+      const p = new URLSearchParams({ kind, status, q, ward });
       const r = await call<{ cases: EncroachmentCaseSummary[]; summary: EncSummary }>("GET", `/encroachment/cases?${p}`);
       setCases(r.cases);
       setSummary(r.summary);
@@ -32,7 +34,7 @@ export default function EncroachmentListPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load cases.");
     }
-  }, [kind, status, q]);
+  }, [kind, status, q, ward]);
 
   useEffect(() => { if (user) load(); }, [user, load]);
 
@@ -56,9 +58,13 @@ export default function EncroachmentListPage() {
             </button>
           ))}
         </div>
-        {summary && <StepSummary summary={summary} kind={kind} status={status} onPick={setStatus} />}
+        {summary && <StepSummary summary={summary} kind={kind} status={status} onPick={setStatus} ward={ward} />}
         <div className="flex flex-wrap gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search case no., name, phone, place" className={`${inputClass} flex-1`} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone no., case no. or place" className={`${inputClass} flex-1`} />
+          <select value={ward} onChange={(e) => setWard(e.target.value)} className={`${inputClass} w-auto`}>
+            <option value="">All wards</option>
+            {WARDS.map((w) => <option key={w} value={w}>Ward {w}{summary?.wards?.includes(w) ? "" : " (no cases)"}</option>)}
+          </select>
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} w-auto`}>
             <option value="">All statuses</option>
             {Object.entries(STATUS_LABELS).filter(([k]) => !["recorded", "noticed", "complied", "violated_again", "fined"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -89,6 +95,7 @@ export default function EncroachmentListPage() {
 }
 
 interface EncSummary {
+  wards?: string[];
   counts: Record<string, Record<string, number>>;
   overdue24h: number;
   aminOverdue: number;
@@ -117,7 +124,7 @@ const STEPS: Record<"temporary" | "permanent", { status: string; label: string; 
   ],
 };
 
-function StepSummary({ summary, kind, status, onPick }: { summary: EncSummary; kind: "temporary" | "permanent"; status: string; onPick: (s: string) => void }) {
+function StepSummary({ summary, kind, status, onPick, ward }: { summary: EncSummary; kind: "temporary" | "permanent"; status: string; onPick: (s: string) => void; ward: string }) {
   const c = summary.counts[kind] ?? {};
   const total = Object.values(c).reduce((a, b) => a + b, 0);
   const rupees = (n: number) => `Rs ${n.toLocaleString("en-IN")}`;
@@ -137,6 +144,7 @@ function StepSummary({ summary, kind, status, onPick }: { summary: EncSummary; k
     <section className="rounded-xl border border-slate-200 bg-slate-50 p-3">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-800">
+          {ward ? `Ward ${ward} - ` : ""}
           {kind === "temporary" ? "Temporary" : "Permanent"} cases at each step - {total.toLocaleString("en-IN")} in all
         </h2>
         <span className="text-xs text-slate-500">Click a step to list its cases.</span>
@@ -176,7 +184,7 @@ function NewCase({ defaultKind, onDone }: { defaultKind: "temporary" | "permanen
   const [photo, setPhoto] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -206,7 +214,7 @@ function NewCase({ defaultKind, onDone }: { defaultKind: "temporary" | "permanen
         <div><label className={labelClass}>Encroacher name</label><input required value={f.encroacherName} onChange={set("encroacherName")} className={inputClass} /></div>
         <div><label className={labelClass}>Phone</label><input required inputMode="tel" value={f.encroacherPhone} onChange={set("encroacherPhone")} className={inputClass} /></div>
         <div className="sm:col-span-2"><label className={labelClass}>Encroacher address (optional)</label><input value={f.encroacherAddress} onChange={set("encroacherAddress")} className={inputClass} /></div>
-        <div><label className={labelClass}>Ward (optional)</label><input value={f.ward} onChange={set("ward")} className={inputClass} /></div>
+        <div><label className={labelClass}>Ward</label><select value={f.ward} onChange={set("ward")} className={inputClass}><option value="">Select ward...</option>{WARDS.map((w) => <option key={w} value={w}>Ward {w}</option>)}</select></div>
         <div><label className={labelClass}>Location / landmark</label><input required value={f.locationText} onChange={set("locationText")} className={inputClass} /></div>
         <div className="sm:col-span-2"><label className={labelClass}>What is encroached</label><textarea required rows={2} value={f.description} onChange={set("description")} className={inputClass} /></div>
         <div className="sm:col-span-2"><GpsField lat={gps?.lat ?? null} lng={gps?.lng ?? null} onChange={(lat, lng) => setGps({ lat, lng })} /></div>

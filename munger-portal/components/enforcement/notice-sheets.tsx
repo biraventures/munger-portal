@@ -20,6 +20,9 @@ export interface EnforcementNotice {
   printedCount: number;
   lastPrintedAt: string | null;
   lastPrintedBy: string | null;
+  servedBy: string | null;
+  /** Photo of the signed receiving strip. */
+  receiptLink: string | null;
 }
 
 export const noticeKey = (n: EnforcementNotice) => `${n.module}:${n.noticeId}`;

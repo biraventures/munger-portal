@@ -3,7 +3,7 @@ import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import type { AttendanceTokenPayload } from "../types/attendance.types";
 import {
-  ENCROACHMENT_OFFICER, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
+  ENCROACHMENT_OFFICER, WARD_NO, wardNo, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
   type FineInput,
 } from "./enforcementCommon.service";
 import { PERMANENT_NOTICE_DAYS, encroachmentNoticeText } from "./enforcementNotice.service";
@@ -77,12 +77,13 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
   }
 }
 
-export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: string; status?: string; q?: string }) {
+export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: string; status?: string; q?: string; ward?: string }) {
   const where: string[] = [];
   const params: unknown[] = [];
   if (filter.kind === "temporary" || filter.kind === "permanent") { params.push(filter.kind); where.push(`c.kind = $${params.length}`); }
   if (filter.status) { params.push(filter.status); where.push(`c.status = $${params.length}`); }
   if (filter.q?.trim()) { params.push(`%${filter.q.trim()}%`); where.push(`(c.case_no ILIKE $${params.length} OR c.encroacher_name ILIKE $${params.length} OR c.encroacher_phone ILIKE $${params.length} OR c.location_text ILIKE $${params.length})`); }
+  if (wardNo(filter.ward)) { params.push(wardNo(filter.ward)); where.push(`${WARD_NO("c")} = $${params.length}`); }
   if (seesOnlyOwn(actor)) { params.push(actor.username); where.push(`c.created_by = $${params.length}`); }
   const { rows } = await pool.query(
     `SELECT c.id, c.case_no, c.kind, c.status, c.ward, c.location_text, c.encroacher_name, c.encroacher_phone, c.created_at,
@@ -98,10 +99,14 @@ export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: 
  * temporary cases whose 24 hours have run out with the encroachment not yet removed (a fine is due), Amin's reports past
  * their due date, and the fines.
  */
-export async function caseSummary(actor: AttendanceTokenPayload) {
+export async function caseSummary(actor: AttendanceTokenPayload, ward?: string) {
   const own = seesOnlyOwn(actor);
-  const params = own ? [actor.username] : [];
-  const scope = own ? "AND c.created_by = $1" : "";
+  const params: unknown[] = own ? [actor.username] : [];
+  let scope = own ? "AND c.created_by = $1" : "";
+  if (wardNo(ward)) {
+    params.push(wardNo(ward));
+    scope += ` AND ${WARD_NO("c")} = $${params.length}`;
+  }
   const [byStatus, extra] = await Promise.all([
     pool.query<{ kind: string; status: string; n: number }>(
       `SELECT c.kind, c.status, count(*)::int AS n FROM encroachment_cases c WHERE TRUE ${scope} GROUP BY 1, 2`,
@@ -124,7 +129,13 @@ export async function caseSummary(actor: AttendanceTokenPayload) {
   const counts: Record<string, Record<string, number>> = { temporary: {}, permanent: {} };
   for (const r of byStatus.rows) (counts[r.kind] ??= {})[r.status] = r.n;
   const e = extra.rows[0]!;
+  // Wards that have cases, for the ward filter.
+  const wards = await pool.query<{ w: string }>(
+    `SELECT DISTINCT ${WARD_NO("c")} AS w FROM encroachment_cases c WHERE ${WARD_NO("c")} IS NOT NULL ${own ? "AND c.created_by = $1" : ""} ORDER BY 1`,
+    own ? [actor.username] : [],
+  );
   return {
+    wards: wards.rows.map((r) => r.w).sort((a, b) => Number(a) - Number(b)),
     counts,
     overdue24h: e.overdue_24h,
     aminOverdue: e.amin_overdue,

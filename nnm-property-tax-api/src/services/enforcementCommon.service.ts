@@ -32,6 +32,14 @@ export const MOBILE_COURT_VIEWERS: AttendanceRole[] = [
 
 export type EnforcementModule = "encroachment" | "mobile_court";
 
+/** The ward number of a case (wards are typed freely: "5", "Ward 5", "05" all give "5"). */
+export const WARD_NO = (alias: string) => `NULLIF(ltrim(substring(${alias}.ward from '[0-9]+'), '0'), '')`;
+/** "Ward 5" / "05" -> "5" (null if no number). */
+export function wardNo(v: unknown): string | null {
+  const m = String(v ?? "").match(/[0-9]+/);
+  return m ? String(Number(m[0])) : null;
+}
+
 export const ALL_MODULE_ROLES: Record<EnforcementModule, AttendanceRole[]> = {
   encroachment: [...ENCROACHMENT_OFFICER, ...ENCROACHMENT_STAFF, ...ENCROACHMENT_VIEWERS],
   mobile_court: [...MOBILE_COURT_OFFICER, ...MOBILE_COURT_STAFF, ...MOBILE_COURT_VIEWERS],

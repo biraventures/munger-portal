@@ -1,6 +1,7 @@
 import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import type { AttendanceRole, AttendanceTokenPayload } from "../types/attendance.types";
+import { WARD_NO, signMediaLink, wardNo } from "./enforcementCommon.service";
 
 /**
  * Printed notices of the two enforcement modules. A notice is generated as soon as a case is reported; it is issued in
@@ -81,17 +82,23 @@ export interface PrintableNotice {
   printedCount: number;
   lastPrintedAt: string | null;
   lastPrintedBy: string | null;
+  servedBy: string | null;
+  /** Photo of the signed receiving strip (short-lived link). */
+  receiptLink: string | null;
 }
 
-/** The notices this login may print: open cases only; "unprinted" = not printed yet. */
+/**
+ * The notices this login may print. show: "unprinted" (default) = not printed yet, "unserved" = printed or not but not
+ * served, "served" = served (with the receiving strip; closed cases too), "all" = every notice of an open case.
+ */
 export async function listPrintableNotices(
   actor: AttendanceTokenPayload,
-  filter: { show?: string; q?: string },
+  filter: { show?: string; q?: string; ward?: string },
 ): Promise<PrintableNotice[]> {
   const modules = PRINT_ROLES[actor.role];
   if (!modules) throw new ApiError(403, "Your login cannot print enforcement notices.");
   const own = ownOnly(actor.role);
-  const unprinted = filter.show !== "all";
+  const show = ["unprinted", "unserved", "served", "all"].includes(filter.show ?? "") ? filter.show! : "unprinted";
   const q = filter.q?.trim() ? `%${filter.q.trim()}%` : null;
   const out: PrintableNotice[] = [];
   if (modules.includes("encroachment")) {
@@ -99,34 +106,50 @@ export async function listPrintableNotices(
       `SELECT 'encroachment' AS module, n.id::int AS "noticeId", c.id::int AS "caseId", c.case_no AS "caseNo", c.kind,
               c.encroacher_name AS name, c.encroacher_phone AS phone, c.location_text AS location, c.ward, c.description AS detail,
               NULL AS "detailHi", n.period_hours AS "periodHours", n.notice_text AS text, n.issued_at AS "generatedAt",
-              n.served_at AS "servedAt", n.printed_count AS "printedCount", n.last_printed_at AS "lastPrintedAt", n.last_printed_by_name AS "lastPrintedBy"
+              n.served_at AS "servedAt", n.printed_count AS "printedCount", n.last_printed_at AS "lastPrintedAt", n.last_printed_by_name AS "lastPrintedBy",
+              n.served_by_name AS "servedBy", n.proof_media_id AS "receiptMediaId"
          FROM encroachment_notices n JOIN encroachment_cases c ON c.id = n.case_id
-        WHERE n.period_hours IS NOT NULL AND c.status NOT IN ('removed', 'closed', 'fine_imposed')
-          AND ($1::boolean = FALSE OR n.printed_count = 0)
+        WHERE n.period_hours IS NOT NULL
+          AND (CASE $1::text WHEN 'served' THEN n.served_at IS NOT NULL
+                             WHEN 'unserved' THEN n.served_at IS NULL AND c.status NOT IN ('removed', 'closed', 'fine_imposed')
+                             WHEN 'unprinted' THEN n.printed_count = 0 AND c.status NOT IN ('removed', 'closed', 'fine_imposed')
+                             ELSE c.status NOT IN ('removed', 'closed', 'fine_imposed') END)
           AND ($2::text IS NULL OR c.created_by = $2)
-          AND ($3::text IS NULL OR c.case_no ILIKE $3 OR c.encroacher_name ILIKE $3 OR c.location_text ILIKE $3)
+          AND ($3::text IS NULL OR c.case_no ILIKE $3 OR c.encroacher_name ILIKE $3 OR c.encroacher_phone ILIKE $3 OR c.location_text ILIKE $3)
+          AND ($4::text IS NULL OR ${WARD_NO("c")} = $4)
         ORDER BY n.id DESC LIMIT 400`,
-      [unprinted, own ? actor.username : null, q],
+      [show, own ? actor.username : null, q, wardNo(filter.ward)],
     );
-    out.push(...rows);
+    out.push(...rows.map(withReceipt));
   }
   if (modules.includes("mobile_court")) {
     const { rows } = await pool.query(
       `SELECT 'mobile_court' AS module, n.id::int AS "noticeId", c.id::int AS "caseId", c.case_no AS "caseNo", 'mobile_court' AS kind,
               c.violator_name AS name, c.violator_phone AS phone, c.location_text AS location, c.ward, c.violation_type AS detail,
               NULL AS "detailHi", n.rectify_hours AS "periodHours", n.notice_text AS text, n.issued_at AS "generatedAt",
-              n.served_at AS "servedAt", n.printed_count AS "printedCount", n.last_printed_at AS "lastPrintedAt", n.last_printed_by_name AS "lastPrintedBy"
+              n.served_at AS "servedAt", n.printed_count AS "printedCount", n.last_printed_at AS "lastPrintedAt", n.last_printed_by_name AS "lastPrintedBy",
+              n.served_by_name AS "servedBy", n.receipt_media_id AS "receiptMediaId"
          FROM mobile_court_notices n JOIN mobile_court_cases c ON c.id = n.case_id
-        WHERE n.rectify_hours IS NOT NULL AND c.status NOT IN ('complied', 'fined', 'closed')
-          AND ($1::boolean = FALSE OR n.printed_count = 0)
+        WHERE n.rectify_hours IS NOT NULL
+          AND (CASE $1::text WHEN 'served' THEN n.served_at IS NOT NULL
+                             WHEN 'unserved' THEN n.served_at IS NULL AND c.status NOT IN ('complied', 'fined', 'closed')
+                             WHEN 'unprinted' THEN n.printed_count = 0 AND c.status NOT IN ('complied', 'fined', 'closed')
+                             ELSE c.status NOT IN ('complied', 'fined', 'closed') END)
           AND ($2::text IS NULL OR c.created_by = $2)
-          AND ($3::text IS NULL OR c.case_no ILIKE $3 OR c.violator_name ILIKE $3 OR c.location_text ILIKE $3)
+          AND ($3::text IS NULL OR c.case_no ILIKE $3 OR c.violator_name ILIKE $3 OR c.violator_phone ILIKE $3 OR c.location_text ILIKE $3)
+          AND ($4::text IS NULL OR ${WARD_NO("c")} = $4)
         ORDER BY n.id DESC LIMIT 400`,
-      [unprinted, own ? actor.username : null, q],
+      [show, own ? actor.username : null, q, wardNo(filter.ward)],
     );
-    out.push(...rows.map((r) => ({ ...r, detailHi: VIOLATION_HI[r.detail] ?? null })));
+    out.push(...rows.map((r) => withReceipt({ ...r, detailHi: VIOLATION_HI[r.detail] ?? null })));
   }
-  return out.sort((a, b) => +new Date(b.generatedAt) - +new Date(a.generatedAt));
+  const at = (n: PrintableNotice) => +new Date(show === "served" ? (n.servedAt ?? n.generatedAt) : n.generatedAt);
+  return out.sort((a, b) => at(b) - at(a));
+}
+
+function withReceipt<T extends { receiptMediaId?: string | number | null }>(r: T) {
+  const { receiptMediaId, ...rest } = r;
+  return { ...rest, receiptLink: receiptMediaId ? signMediaLink(String(receiptMediaId)).path : null } as unknown as PrintableNotice;
 }
 
 /** Counts the notices as printed (who printed them last is kept on the notice). */

@@ -1,7 +1,7 @@
 import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import type { AttendanceTokenPayload } from "../types/attendance.types";
-import { ALL_MODULE_ROLES } from "./enforcementCommon.service";
+import { ALL_MODULE_ROLES, wardNo } from "./enforcementCommon.service";
 
 /**
  * Register of every fine of the two enforcement modules - imposed and collected (POS transaction reference) - for
@@ -9,7 +9,7 @@ import { ALL_MODULE_ROLES } from "./enforcementCommon.service";
  */
 export async function listFines(
   actor: AttendanceTokenPayload,
-  f: { module?: string; status?: string; kind?: string; from?: string; to?: string; q?: string },
+  f: { module?: string; status?: string; kind?: string; from?: string; to?: string; q?: string; ward?: string },
 ) {
   const modules = (["encroachment", "mobile_court"] as const).filter((m) => ALL_MODULE_ROLES[m].includes(actor.role));
   if (!modules.length) throw new ApiError(403, "Not authorized for this action.");
@@ -28,6 +28,7 @@ export async function listFines(
       "(f.fine_no ILIKE ? OR f.payer_name ILIKE $X OR f.payer_phone ILIKE $X OR f.pos_txn_ref ILIKE $X OR COALESCE(e.case_no, m.case_no) ILIKE $X)",
       `%${f.q.trim()}%`,
     );
+  if (wardNo(f.ward)) add("NULLIF(ltrim(substring(COALESCE(e.ward, m.ward) from '[0-9]+'), '0'), '') = ?", wardNo(f.ward));
   if (actor.role === "encroachment_staff" || actor.role === "mobile_court_staff")
     add("COALESCE(e.created_by, m.created_by) = ?", actor.username);
   const sqlWhere = where.join(" AND ").replace(/\$X/g, `$${params.length}`);

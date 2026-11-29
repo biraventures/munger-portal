@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { WARDS } from "@/lib/new-holding-api";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { AttendanceHeader } from "@/components/attendance/attendance-header";
@@ -16,6 +17,7 @@ export default function MobileCourtPage() {
   const [types, setTypes] = useState<string[]>([]);
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
+  const [ward, setWard] = useState("");
   const [cases, setCases] = useState<MobileCourtCaseSummary[] | null>(null);
   const [summary, setSummary] = useState<McSummary | null>(null);
   const [videos, setVideos] = useState<MikingVideo[] | null>(null);
@@ -25,7 +27,7 @@ export default function MobileCourtPage() {
 
   const load = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ status, q });
+      const p = new URLSearchParams({ status, q, ward });
       const [c, v] = await Promise.all([
         call<{ cases: MobileCourtCaseSummary[]; summary: McSummary }>("GET", `/mobile-court/cases?${p}`),
         call<{ videos: MikingVideo[] }>("GET", "/mobile-court/miking-videos"),
@@ -37,7 +39,7 @@ export default function MobileCourtPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load.");
     }
-  }, [status, q]);
+  }, [status, q, ward]);
 
   useEffect(() => { if (user) { load(); call<{ violationTypes: string[] }>("GET", "/mobile-court/options").then((o) => setTypes(o.violationTypes)).catch(() => {}); } }, [user, load]);
 
@@ -63,7 +65,11 @@ export default function MobileCourtPage() {
             {showForm && canWrite && <NewViolation types={types} onDone={() => { setShowForm(false); load(); }} />}
             {summary && <McStepSummary summary={summary} status={status} onPick={setStatus} />}
             <div className="flex flex-wrap gap-2">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search case no., name, phone, place" className={`${inputClass} flex-1`} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, phone no., case no. or place" className={`${inputClass} flex-1`} />
+              <select value={ward} onChange={(e) => setWard(e.target.value)} className={`${inputClass} w-auto`}>
+                <option value="">All wards</option>
+                {WARDS.map((w) => <option key={w} value={w}>Ward {w}{summary?.wards?.includes(w) ? "" : " (no cases)"}</option>)}
+              </select>
               <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} w-auto`}>
                 <option value="">All statuses</option>
                 {["recorded", "noticed", "complied", "violated_again", "fined", "closed"].map((k) => <option key={k} value={k}>{STATUS_LABELS[k] ?? k}</option>)}
@@ -94,6 +100,7 @@ export default function MobileCourtPage() {
 }
 
 interface McSummary {
+  wards?: string[];
   counts: Record<string, number>;
   awaitingService: number;
   periodOver: number;
@@ -196,7 +203,7 @@ function NewViolation({ types, onDone }: { types: string[]; onDone: () => void }
             </div>
           )}
         </div>
-        <div><label className={labelClass}>Ward (optional)</label><input value={f.ward} onChange={set("ward")} className={inputClass} /></div>
+        <div><label className={labelClass}>Ward</label><select value={f.ward} onChange={set("ward")} className={inputClass}><option value="">Select ward...</option>{WARDS.map((w) => <option key={w} value={w}>Ward {w}</option>)}</select></div>
         <div><label className={labelClass}>Location / landmark</label><input required value={f.locationText} onChange={set("locationText")} className={inputClass} /></div>
         <div className="sm:col-span-2"><label className={labelClass}>Details (optional)</label><textarea rows={2} value={f.description} onChange={set("description")} className={inputClass} /></div>
         <div className="sm:col-span-2"><GpsField lat={gps?.lat ?? null} lng={gps?.lng ?? null} onChange={(lat, lng) => setGps({ lat, lng })} /></div>

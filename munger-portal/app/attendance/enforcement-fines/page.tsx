@@ -6,6 +6,7 @@ import { Download } from "lucide-react";
 import { AttendanceHeader } from "@/components/attendance/attendance-header";
 import { useAttendanceGuard } from "@/lib/use-attendance-guard";
 import { call } from "@/lib/enforcement-api";
+import { WARDS } from "@/lib/new-holding-api";
 import { ErrorLine, fmtDateTime, inputClass } from "@/components/enforcement/parts";
 
 // Register of every encroachment / mobile court fine - imposed and collected on the POS machine - for everyone in the
@@ -56,7 +57,7 @@ const rs = (n: number) => `Rs ${Number(n).toLocaleString("en-IN")}`;
 
 export default function EnforcementFinesPage() {
   const user = useAttendanceGuard([...ROLES]);
-  const [f, setF] = useState({ module: "", status: "", kind: "", from: "", to: "", q: "" });
+  const [f, setF] = useState({ module: "", status: "", kind: "", from: "", to: "", q: "", ward: "" });
   const [data, setData] = useState<{ fines: FineRow[]; totals: Totals; modules: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -150,7 +151,7 @@ export default function EnforcementFinesPage() {
           </button>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-2 sm:grid-cols-4 lg:grid-cols-7">
           {data && data.modules.length > 1 && (
             <select value={f.module} onChange={set("module")} className={inputClass}>
               <option value="">Both modules</option>
@@ -170,7 +171,15 @@ export default function EnforcementFinesPage() {
           </select>
           <input type="date" value={f.from} onChange={set("from")} className={inputClass} title="From" />
           <input type="date" value={f.to} onChange={set("to")} className={inputClass} title="To" />
-          <input value={f.q} onChange={set("q")} placeholder="Fine / case no., name, POS ref" className={inputClass} />
+          <select value={f.ward} onChange={set("ward")} className={inputClass}>
+            <option value="">All wards</option>
+            {WARDS.map((w) => (
+              <option key={w} value={w}>
+                Ward {w}
+              </option>
+            ))}
+          </select>
+          <input value={f.q} onChange={set("q")} placeholder="Name, phone no., fine / case no., POS ref" className={inputClass} />
         </div>
 
         {t && (

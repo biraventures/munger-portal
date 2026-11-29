@@ -3,7 +3,7 @@ import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import type { AttendanceTokenPayload } from "../types/attendance.types";
 import {
-  MOBILE_COURT_OFFICER, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
+  MOBILE_COURT_OFFICER, WARD_NO, wardNo, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
   type FineInput,
 } from "./enforcementCommon.service";
 import { MOBILE_COURT_RECTIFY_HOURS, mobileCourtNoticeText } from "./enforcementNotice.service";
@@ -108,11 +108,12 @@ export async function recordViolation(input: NewViolationInput, actor: Attendanc
   });
 }
 
-export async function listCases(actor: AttendanceTokenPayload, filter: { status?: string; q?: string }) {
+export async function listCases(actor: AttendanceTokenPayload, filter: { status?: string; q?: string; ward?: string }) {
   const where: string[] = [];
   const params: unknown[] = [];
   if (filter.status) { params.push(filter.status); where.push(`c.status = $${params.length}`); }
   if (filter.q?.trim()) { params.push(`%${filter.q.trim()}%`); where.push(`(c.case_no ILIKE $${params.length} OR c.violator_name ILIKE $${params.length} OR c.violator_phone ILIKE $${params.length} OR c.location_text ILIKE $${params.length})`); }
+  if (wardNo(filter.ward)) { params.push(wardNo(filter.ward)); where.push(`${WARD_NO("c")} = $${params.length}`); }
   if (seesOnlyOwn(actor)) { params.push(actor.username); where.push(`c.created_by = $${params.length}`); }
   const { rows } = await pool.query(
     `SELECT c.id, c.case_no, c.status, c.violator_name, c.violator_phone, c.violation_type, c.ward, c.location_text, c.created_at,
@@ -129,10 +130,14 @@ export async function caseCreatedBy(caseId: number): Promise<string | null> {
 }
 
 /** Counts at each step and the fines imposed / collected - shown to everyone on the mobile court page. */
-export async function caseSummary(actor: AttendanceTokenPayload) {
+export async function caseSummary(actor: AttendanceTokenPayload, ward?: string) {
   const own = seesOnlyOwn(actor);
-  const params = own ? [actor.username] : [];
-  const scope = own ? "AND c.created_by = $1" : "";
+  const params: unknown[] = own ? [actor.username] : [];
+  let scope = own ? "AND c.created_by = $1" : "";
+  if (wardNo(ward)) {
+    params.push(wardNo(ward));
+    scope += ` AND ${WARD_NO("c")} = $${params.length}`;
+  }
   const [byStatus, extra] = await Promise.all([
     pool.query<{ status: string; n: number }>(`SELECT c.status, count(*)::int AS n FROM mobile_court_cases c WHERE TRUE ${scope} GROUP BY 1`, params),
     pool.query(
@@ -154,7 +159,17 @@ export async function caseSummary(actor: AttendanceTokenPayload) {
   const counts: Record<string, number> = {};
   for (const r of byStatus.rows) counts[r.status] = r.n;
   const e = extra.rows[0];
-  return { counts, awaitingService: e.awaiting_service as number, periodOver: e.period_over as number, fines: e.fines };
+  const wards = await pool.query<{ w: string }>(
+    `SELECT DISTINCT ${WARD_NO("c")} AS w FROM mobile_court_cases c WHERE ${WARD_NO("c")} IS NOT NULL ${own ? "AND c.created_by = $1" : ""}`,
+    own ? [actor.username] : [],
+  );
+  return {
+    wards: wards.rows.map((r) => r.w).sort((a, b) => Number(a) - Number(b)),
+    counts,
+    awaitingService: e.awaiting_service as number,
+    periodOver: e.period_over as number,
+    fines: e.fines,
+  };
 }
 
 export async function getCase(id: number, actor: AttendanceTokenPayload) {
@@ -244,20 +259,23 @@ export function recordFollowup(id: number, input: { outcome: string; remarks?: s
  * Fine after the notice period, when the violator is still found at fault. Amount and Act / section are entered by the
  * APSWMO or the mobile court staff (their own cases) - collected on the POS machine.
  */
-export function imposeFine(id: number, input: FineInput, actor: AttendanceTokenPayload) {
+export function imposeFine(id: number, input: FineInput & { instant?: boolean }, actor: AttendanceTokenPayload) {
   if (!isOfficer(actor) && actor.role !== "mobile_court_staff") throw new ApiError(403, "Only the APSWMO or the mobile court staff can impose a fine.");
   const fine = checkFineInput(input);
   return tx(async (client) => {
     const c = await lockCase(client, id, actor);
-    if (c.status !== "violated_again") throw ApiError.badRequest("A fine can be imposed only after a notice was issued and the violator was found violating again.");
+    // Instant fine (on the spot) at any open stage; otherwise only once the violator was found still at fault after the notice.
+    const instant = !!input.instant && c.status !== "violated_again";
+    if (instant && !["recorded", "noticed"].includes(c.status)) throw ApiError.badRequest("A fine cannot be imposed in the present state of this case.");
+    if (!instant && c.status !== "violated_again") throw ApiError.badRequest("A fine can be imposed only after a notice was issued and the violator was found violating again.");
     if (!fine.email && !c.violator_email) throw ApiError.badRequest("An email address is required.");
     const fineNo = await nextNumber(client, "FINE-M");
     await client.query(
-      `INSERT INTO enforcement_fines (fine_no, module, mobile_court_case_id, payer_name, payer_phone, payer_email, violation_type, latitude, longitude, amount, legal_basis, reason, imposed_by_name)
-       VALUES ($1,'mobile_court',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [fineNo, id, c.violator_name, c.violator_phone, fine.email ?? c.violator_email, c.violation_type, c.latitude, c.longitude, fine.amount, fine.legalBasis, fine.reason, actor.displayName]);
+      `INSERT INTO enforcement_fines (fine_no, module, mobile_court_case_id, payer_name, payer_phone, payer_email, violation_type, latitude, longitude, amount, legal_basis, reason, imposed_by_name, fine_kind)
+       VALUES ($1,'mobile_court',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [fineNo, id, c.violator_name, c.violator_phone, fine.email ?? c.violator_email, c.violation_type, c.latitude, c.longitude, fine.amount, fine.legalBasis, fine.reason, actor.displayName, instant ? "instant" : "after_notice"]);
     await client.query(`UPDATE mobile_court_cases SET status = 'fined' WHERE id = $1`, [id]);
-    await logEvent(client, id, "fine_imposed", `${fineNo}: Rs ${fine.amount} under ${fine.legalBasis}`, actor);
+    await logEvent(client, id, "fine_imposed", `${fineNo}: ${instant ? "instant fine " : ""}Rs ${fine.amount} under ${fine.legalBasis}`, actor);
   }).then(() => getCase(id, actor));
 }
 

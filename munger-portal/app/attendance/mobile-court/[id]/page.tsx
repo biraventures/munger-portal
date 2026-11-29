@@ -125,6 +125,7 @@ function Body({ d, videos, officer, writer, reload }: { d: MobileCourtDetail; vi
         canImpose={st === "violated_again"}
         blockedReason={st === "recorded" ? "Issue a notice first." : st === "noticed" ? "A fine is possible only if the violator is still at fault after the notice period (record the re-inspection first)." : null}
         officer={officer || writer}
+        instantAllowed={st === "recorded" || st === "noticed"}
         defaultEmail={c.violator_email}
         onChanged={reload}
       />
