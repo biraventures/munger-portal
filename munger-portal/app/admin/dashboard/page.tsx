@@ -112,7 +112,7 @@ export default function AdminDashboardPage() {
         .catch(() => setCiCounts(null));
     }
     // Trade licence notices to print (second notices are generated here as soon as a served first notice's 14 days are over).
-    if (["tax_collector", "trade_license_nodal", "city_manager"].includes(admin.role)) {
+    if (["tax_collector", "stall_prabhari", "city_manager"].includes(admin.role)) {
       fetchTlPrintCount()
         .then(setTlPrint)
         .catch(() => setTlPrint(null));
@@ -179,12 +179,10 @@ export default function AdminDashboardPage() {
   // Map Section Nodal Clerk: building plan permits only.
   if (admin.role === "map_section_nodal_clerk") return <MapSectionDashboard admin={admin} />;
 
-  // Stall Prabhari is scoped to the shop/rental workflow only; Trade
-  // License Nodal is scoped to trade licenses only - each should see
-  // just their own area of the dashboard, not the general
-  // property-tax tooling or each other's area.
+  // The Stall Prabhari (also the Trade Licence Nodal) is scoped to the
+  // shop/rental and trade licence workflows - not the general
+  // property-tax tooling.
   const isStallPrabhari = admin.role === "stall_prabhari";
-  const isTradeLicenseNodal = admin.role === "trade_license_nodal";
   const isAtps = admin.role === "assistant_town_planning_supervisor";
   const isAssistantArchitect = admin.role === "assistant_architect";
   // ATPS and Assistant Architect are GIS-only roles - restricted from
@@ -193,7 +191,7 @@ export default function AdminDashboardPage() {
   // Nodal who still see some cards in their own area.
   const isGisOnlyRole = isAtps || isAssistantArchitect;
   const isAgencyRole = admin.role === "agency_team_leader" || admin.role === "agency_project_manager";
-  const isRestrictedRole = isStallPrabhari || isTradeLicenseNodal || isGisOnlyRole || admin.role === "je_mechanical" || admin.role === "ae_mechanical" || admin.role === "establishment_clerk" || admin.role === "abhilekh_prabhari" || admin.role === "tax_surveyor" || admin.role === "tax_collector" || isAgencyRole;
+  const isRestrictedRole = isStallPrabhari || isGisOnlyRole || admin.role === "je_mechanical" || admin.role === "ae_mechanical" || admin.role === "establishment_clerk" || admin.role === "abhilekh_prabhari" || admin.role === "tax_surveyor" || admin.role === "tax_collector" || isAgencyRole;
   // Roles whose whole job is one narrow task (streetlight mechanical
   // engineers, the Establishment Clerk, the Tax Surveyor, the Tax
   // Collector) - shouldn't see property/shop/trade-license sections
@@ -274,7 +272,7 @@ export default function AdminDashboardPage() {
   const showKhatianUpload = admin.role === "abhilekh_prabhari";
   const showKhatianReview = ["deputy_commissioner", "commissioner", "city_manager"].includes(admin.role);
   const showTlSurvey = admin.role === "tax_collector";
-  const showTlNotices = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "trade_license_nodal"].includes(admin.role);
+  const showTlNotices = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "stall_prabhari"].includes(admin.role);
   const isStreetlightReporterRole =
     admin.role === "tax_daroga" || admin.role === "tax_surveyor" || admin.role === "tax_collector" || admin.role === "stall_prabhari" ||
     admin.role === "commissioner" || admin.role === "deputy_commissioner" || admin.role === "city_manager";
@@ -291,10 +289,10 @@ export default function AdminDashboardPage() {
     showPropertyWiseReport || showDisputedHoldings || showHoldingImportReview || showBulkReceipts || showInstrumentReconciliation ||
     showAgencyPropertyReports || showCollectedHoldings || showDuesReport || showSurveyorAssignments || showStaffKyc || showHistoricalPayments;
 
-  const showShopAgreementApprovals = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showShopRentalApplications = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showShopRentalPreferences = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showShopRateReport = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopAgreementApprovals = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopRentalApplications = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopRentalPreferences = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopRateReport = !isGisOnlyRole && !isNarrowlyScopedRole;
   const showShopsPendingPublication = canApproveShopPublication;
   const showShopEditApprovals = canApproveShopPublication;
   const showShopAgreementDocumentRequests = canApproveShopPublication;
@@ -319,8 +317,9 @@ export default function AdminDashboardPage() {
     showBulkUploadShops ||
     showManageShops;
 
-  const showTradeLicenseApplications = !isStallPrabhari && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showTradeLicenseReporting = !isStallPrabhari && !isGisOnlyRole && !isNarrowlyScopedRole;
+  // The Stall Prabhari is also the Trade Licence Nodal.
+  const showTradeLicenseApplications = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showTradeLicenseReporting = !isGisOnlyRole && !isNarrowlyScopedRole;
   const tradeLicenseGroupVisible = showTradeLicenseApplications || showTradeLicenseReporting;
 
   const showOperators = !isRestrictedRole;
@@ -374,7 +373,7 @@ export default function AdminDashboardPage() {
             fetchShopApplications={fetchDashboardShopApplicationsAdmin}
             fetchTradeLicenseApplications={fetchDashboardTradeLicenseApplicationsAdmin}
             fetchTradeLicensesIssued={fetchDashboardTradeLicensesIssuedAdmin}
-            visibleTabs={isStallPrabhari ? ["shops", "shopApplications"] : isTradeLicenseNodal ? ["tradeLicenseApplications", "tradeLicensesIssued"] : undefined}
+            visibleTabs={isStallPrabhari ? ["shops", "shopApplications", "tradeLicenseApplications", "tradeLicensesIssued"] : undefined}
           />
         )}
 
@@ -420,7 +419,7 @@ export default function AdminDashboardPage() {
                     <p className="text-sm text-slate-500">Record a business visit - licence photo if it has one, otherwise a 14-day notice is generated.</p>
                   </Link>
                 )}
-                {(showTlSurvey || admin.role === "trade_license_nodal" || admin.role === "city_manager") && (
+                {(showTlSurvey || admin.role === "stall_prabhari" || admin.role === "city_manager") && (
                   <Link href="/admin/tl-notices-print" className={deskCardClass(tlPrint?.toPrint ?? null)}>
                     <span className={deskIconWrapClass(tlPrint?.toPrint ?? null)}>
                       <Printer className="h-6 w-6" strokeWidth={1.8} />

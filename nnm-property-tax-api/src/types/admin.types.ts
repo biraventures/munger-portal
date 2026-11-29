@@ -7,7 +7,6 @@ export type AdminRole =
   | "commissioner"
   | "stall_prabhari"
   | "city_manager"
-  | "trade_license_nodal"
   | "assistant_town_planning_supervisor"
   | "assistant_architect"
   | "je_mechanical"
@@ -32,7 +31,6 @@ export const ADMIN_ROLES: AdminRole[] = [
   "commissioner",
   "stall_prabhari",
   "city_manager",
-  "trade_license_nodal",
   "assistant_town_planning_supervisor",
   "assistant_architect",
   "je_mechanical",
@@ -56,9 +54,8 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   mutation_nodal_clerk: "Mutation Nodal Clerk",
   deputy_commissioner: "Deputy Municipal Commissioner",
   commissioner: "Municipal Commissioner",
-  stall_prabhari: "Stall Prabhari",
+  stall_prabhari: "Stall Prabhari (Trade Licence Nodal)",
   city_manager: "City Manager",
-  trade_license_nodal: "Trade License Nodal",
   assistant_town_planning_supervisor: "Assistant Town Planning Supervisor",
   assistant_architect: "Assistant Architect",
   je_mechanical: "JE - Mechanical",
@@ -174,10 +171,10 @@ export function nextShopPublicationStage(stage: AdminRole): AdminRole | "approve
  * through — a third, separate chain. Only 3 stages, and unlike the
  * other two chains, this one's final approval sits at Deputy
  * Commissioner, not Commissioner. City Manager is shared with the shop
- * chain (same officer, different duty); Trade License Nodal is
- * specific to this chain alone.
+ * chain (same officer, different duty); the Stall Prabhari is also the
+ * Trade Licence Nodal (the separate role was merged in, migration 196).
  */
-export const TRADE_LICENSE_APPROVAL_STAGE_ORDER: AdminRole[] = ["trade_license_nodal", "city_manager", "deputy_commissioner"];
+export const TRADE_LICENSE_APPROVAL_STAGE_ORDER: AdminRole[] = ["stall_prabhari", "city_manager", "deputy_commissioner"];
 
 export function nextTradeLicenseApprovalStage(stage: AdminRole): AdminRole | null {
   const idx = TRADE_LICENSE_APPROVAL_STAGE_ORDER.indexOf(stage);

@@ -11,7 +11,7 @@ import { fetchPrintQueue, markNoticesPrinted, type TlNotice } from "@/lib/tl-not
 
 // The Tax Collector prints their businesses' notices (for the City Manager's signature); the Trade Licence Prabhari and
 // the City Manager print every notice and sign it themselves.
-const PRINT_ROLES = ["tax_collector", "trade_license_nodal", "city_manager"];
+const PRINT_ROLES = ["tax_collector", "stall_prabhari", "city_manager"];
 
 export default function TlNoticesPrintPage() {
   const admin = useAdminGuard();

@@ -10,7 +10,6 @@ export type AdminRole =
   | "commissioner"
   | "stall_prabhari"
   | "city_manager"
-  | "trade_license_nodal"
   | "assistant_town_planning_supervisor"
   | "assistant_architect"
   | "je_mechanical"
@@ -33,9 +32,8 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   mutation_nodal_clerk: "Mutation Nodal Clerk",
   deputy_commissioner: "Deputy Municipal Commissioner",
   commissioner: "Municipal Commissioner",
-  stall_prabhari: "Stall Prabhari",
+  stall_prabhari: "Stall Prabhari (Trade Licence Nodal)",
   city_manager: "City Manager",
-  trade_license_nodal: "Trade License Nodal",
   assistant_town_planning_supervisor: "Assistant Town Planning Supervisor",
   assistant_architect: "Assistant Architect",
   je_mechanical: "JE - Mechanical",
@@ -59,7 +57,6 @@ export const ADMIN_ROLE_ORDER: AdminRole[] = [
   "tax_collector",
   "city_manager",
   "mutation_nodal_clerk",
-  "trade_license_nodal",
   "assistant_town_planning_supervisor",
   "assistant_architect",
   "je_mechanical",

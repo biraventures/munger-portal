@@ -488,7 +488,7 @@ async function isNoticeCollector(admin: AdminTokenPayload, raisedBy: string, war
 async function assertReceivingRole(admin: AdminTokenPayload, raisedBy: string, ward: string | null, what: string, alsoCommissioner = false) {
   const ok =
     (await isNoticeCollector(admin, raisedBy, ward)) ||
-    admin.role === "trade_license_nodal" ||
+    admin.role === "stall_prabhari" ||
     admin.role === "city_manager" ||
     (alsoCommissioner && admin.role === "commissioner");
   if (!ok) throw new ApiError(403, `Only a Tax Collector of the ward, the Trade Licence Prabhari or the City Manager can ${what}.`);

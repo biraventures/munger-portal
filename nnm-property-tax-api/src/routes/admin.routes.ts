@@ -366,7 +366,6 @@ const requireNonStallPrabhari = requireAdminRole(
   "deputy_commissioner",
   "commissioner",
   "city_manager",
-  "trade_license_nodal",
 );
 
 // Operator management
@@ -877,7 +876,7 @@ const requireTlViewRole = requireAdminRole(
   "city_manager",
   "deputy_commissioner",
   "commissioner",
-  "trade_license_nodal",
+  "stall_prabhari",
   "agency_operator",
 );
 adminRouter.post("/tl-survey", requireAdminRole("tax_collector"), postTlSurvey);
@@ -885,15 +884,15 @@ adminRouter.get("/tl-surveys", requireTlViewRole, getTlSurveys);
 adminRouter.get("/tl-surveys/:id/file/:which", requireTlViewRole, getTlSurveyFile);
 adminRouter.post("/tl-surveys/:id/complied", requireAdminRole("tax_collector", "city_manager"), postTlComplied);
 // Printing: the Tax Collector (own businesses), or the Trade Licence Prabhari / City Manager (every notice, signed by them).
-adminRouter.get("/tl-notices/print-queue/count", requireAdminRole("tax_collector", "trade_license_nodal", "city_manager"), getTlPrintCount);
-adminRouter.get("/tl-notices/print-queue", requireAdminRole("tax_collector", "trade_license_nodal", "city_manager"), getTlPrintQueue);
-adminRouter.post("/tl-notices/mark-printed", requireAdminRole("tax_collector", "trade_license_nodal", "city_manager"), postTlMarkPrinted);
+adminRouter.get("/tl-notices/print-queue/count", requireAdminRole("tax_collector", "stall_prabhari", "city_manager"), getTlPrintCount);
+adminRouter.get("/tl-notices/print-queue", requireAdminRole("tax_collector", "stall_prabhari", "city_manager"), getTlPrintQueue);
+adminRouter.post("/tl-notices/mark-printed", requireAdminRole("tax_collector", "stall_prabhari", "city_manager"), postTlMarkPrinted);
 adminRouter.get("/tl-notices/:id", requireTlViewRole, getTlNotice);
 // Receiving copies: uploaded by the Tax Collector who raised the notice, the Trade Licence Prabhari or the City Manager;
 // removed only with the DMC's approval (migration 190).
 const requireTlReceivingViewRole = requireAdminRole(
   "tax_collector",
-  "trade_license_nodal",
+  "stall_prabhari",
   "city_manager",
   "tax_daroga",
   "deputy_commissioner",
@@ -903,13 +902,13 @@ const requireTlReceivingViewRole = requireAdminRole(
 );
 adminRouter.get("/tl-notices/receiving-removals/count", requireAdminRole("deputy_commissioner", "commissioner"), getTlRemovalCount);
 adminRouter.get("/tl-notices/receiving-removed/:logId", requireTlReceivingViewRole, getTlRemovedCopy);
-adminRouter.post("/tl-notices/:id/reissue", requireAdminRole("tax_collector", "trade_license_nodal", "city_manager"), postTlReissue);
-adminRouter.post("/tl-notices/:id/receiving", requireAdminRole("tax_collector", "trade_license_nodal", "city_manager"), postTlReceivingCopy);
+adminRouter.post("/tl-notices/:id/reissue", requireAdminRole("tax_collector", "stall_prabhari", "city_manager"), postTlReissue);
+adminRouter.post("/tl-notices/:id/receiving", requireAdminRole("tax_collector", "stall_prabhari", "city_manager"), postTlReceivingCopy);
 adminRouter.get("/tl-notices/:id/receiving", requireTlReceivingViewRole, getTlReceivingCopy);
 adminRouter.get("/tl-notices/:id/receiving/log", requireTlReceivingViewRole, getTlReceivingLog);
 adminRouter.post(
   "/tl-notices/:id/receiving/remove-request",
-  requireAdminRole("tax_collector", "trade_license_nodal", "city_manager", "commissioner"),
+  requireAdminRole("tax_collector", "stall_prabhari", "city_manager", "commissioner"),
   postTlReceivingRemovalRequest,
 );
 adminRouter.post("/tl-notices/:id/receiving/remove-decision", requireAdminRole("deputy_commissioner"), postTlReceivingRemovalDecision);
@@ -988,15 +987,18 @@ const requireTlApplicationRead = requireAdminRole(
   "deputy_commissioner",
   "commissioner",
   "city_manager",
-  "trade_license_nodal",
+  "stall_prabhari",
   "agency_operator",
 );
+// Trade licence approvals: the Stall Prabhari (also the Trade Licence Nodal) -> City Manager -> DMC; the stage itself is
+// checked in the service.
+const requireTlApprover = requireAdminRole("tax_daroga", "mutation_nodal_clerk", "deputy_commissioner", "commissioner", "city_manager", "stall_prabhari");
 adminRouter.get("/trade-license-applications/stats", requireTlApplicationRead, getTradeLicenseStats);
 adminRouter.get("/trade-license-applications", requireTlApplicationRead, getTradeLicenseApplications);
 adminRouter.get("/trade-license-applications/:id", requireTlApplicationRead, getTradeLicenseApplicationById);
-adminRouter.get("/trade-license-applications/:id/documents/:docId", requireNonStallPrabhari, getTradeLicenseDocumentFile);
-adminRouter.post("/trade-license-applications/:id/approve", requireNonStallPrabhari, postApproveTradeLicenseApplication);
-adminRouter.post("/trade-license-applications/:id/reject", requireNonStallPrabhari, postRejectTradeLicenseApplication);
+adminRouter.get("/trade-license-applications/:id/documents/:docId", requireTlApprover, getTradeLicenseDocumentFile);
+adminRouter.post("/trade-license-applications/:id/approve", requireTlApprover, postApproveTradeLicenseApplication);
+adminRouter.post("/trade-license-applications/:id/reject", requireTlApprover, postRejectTradeLicenseApplication);
 
 // Pre-2011 ARV from the old demand register (migration 146): Tax Daroga enters, City Manager approves.
 const requirePre2011View = requireAdminRole("tax_daroga", "city_manager", "deputy_commissioner", "commissioner");

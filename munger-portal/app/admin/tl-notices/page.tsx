@@ -29,7 +29,7 @@ import {
   type TlSurvey,
 } from "@/lib/tl-notice-api";
 
-const ALLOWED = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "trade_license_nodal", "agency_operator"];
+const ALLOWED = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "stall_prabhari", "agency_operator"];
 const FILTERS = [
   { value: "legal_action_due", label: "Legal action due" },
   { value: "notice_2", label: "2nd notice" },
@@ -111,7 +111,7 @@ export default function TlNoticesPage() {
   const canComply = isTc || admin.role === "city_manager";
   // Receiving copies: the Tax Collector who raised the notice (a Tax Collector sees only their own), the Trade Licence
   // Prabhari or the City Manager upload; once uploaded only the DMC can approve its removal.
-  const canUploadReceiving = isTc || admin.role === "trade_license_nodal" || admin.role === "city_manager";
+  const canUploadReceiving = isTc || admin.role === "stall_prabhari" || admin.role === "city_manager";
   const canAskRemoval = canUploadReceiving || admin.role === "commissioner";
   const canReissue = canUploadReceiving;
   const isDmc = admin.role === "deputy_commissioner";

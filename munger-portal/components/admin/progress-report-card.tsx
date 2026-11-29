@@ -9,7 +9,7 @@ export const PROGRESS_REPORT_ROLES = [
   "tax_collector",
   "tax_surveyor",
   "tax_daroga",
-  "trade_license_nodal",
+  "stall_prabhari",
   "city_manager",
   "deputy_commissioner",
   "commissioner",

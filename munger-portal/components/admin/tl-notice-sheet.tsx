@@ -9,7 +9,7 @@ import type { TlNotice } from "@/lib/tl-notice-api";
  */
 export function TlNoticeSheet({ n, receiving = false, printerRole }: { n: TlNotice; receiving?: boolean; printerRole?: string }) {
   // Signed by the Trade Licence Prabhari when they print it (kept on the notice for reprints), else by the City Manager.
-  const byPrabhari = (n.printedByRole ?? printerRole) === "trade_license_nodal";
+  const byPrabhari = (n.printedByRole ?? printerRole) === "stall_prabhari";
   const second = n.level === 2;
   const fy = n.financialYear;
   const cell = "border border-black px-1.5 py-[1px]";
