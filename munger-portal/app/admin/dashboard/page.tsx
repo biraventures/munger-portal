@@ -38,6 +38,7 @@ import {
   Trees,
   Flame,
   Building2,
+  Globe,
 } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { MapSectionDashboard } from "@/components/building-permit/map-section-dashboard";
@@ -1310,6 +1311,15 @@ export default function AdminDashboardPage() {
                     </span>
                     <h3 className="mb-1.5 text-base font-semibold text-slate-900">Manage Logins</h3>
                     <p className="text-sm text-slate-500">Activate or deactivate Tax Daroga, Tax Collector, and other officer logins.</p>
+                  </Link>
+                )}
+                {isCommissioner && (
+                  <Link href="/admin/website-content" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <Globe className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Website Content</h3>
+                    <p className="text-sm text-slate-500">Dignitaries&apos; photos on the home page, the photo gallery of events, and links to other government websites.</p>
                   </Link>
                 )}
                 {showWhosWho && (

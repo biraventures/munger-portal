@@ -17,7 +17,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-paper/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
         <Link href="/" className="flex items-center gap-3">
           <Image src={logoImg} alt="Munger Nagar Nigam" width={40} height={40} className="h-10 w-10 shrink-0" priority />
           <span className="leading-tight">
@@ -31,7 +31,7 @@ export function SiteHeader() {
         </Link>
 
         {!staffSignedIn && (
-          <nav className="hidden items-center gap-7 md:flex">
+          <nav className="hidden items-center gap-5 whitespace-nowrap xl:flex">
             <Link href="/" className="text-[14.5px] font-semibold text-ink-soft hover:text-nnm-blue">
               Home
             </Link>
@@ -47,13 +47,16 @@ export function SiteHeader() {
             <Link href="/documents" className="text-[14.5px] font-semibold text-ink-soft hover:text-nnm-blue">
               Documents
             </Link>
+            <Link href="/gallery" className="text-[14.5px] font-semibold text-ink-soft hover:text-nnm-blue">
+              Gallery
+            </Link>
             <Link href="/#contact" className="text-[14.5px] font-semibold text-ink-soft hover:text-nnm-blue">
               Contact
             </Link>
           </nav>
         )}
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 whitespace-nowrap">
           <Link
             href="/login"
             className="hidden items-center rounded-md border-[1.5px] border-nnm-blue px-3.5 py-2.5 text-[13px] font-semibold text-nnm-blue transition-colors hover:bg-blue-50 sm:inline-flex"

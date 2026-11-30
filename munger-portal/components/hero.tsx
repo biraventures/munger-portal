@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PROPERTY_TAX_SEARCH_PATH } from "@/lib/config";
+import { HeroDignitaries } from "@/components/hero-dignitaries";
 
 export function Hero() {
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-nnm-blue to-nnm-blue-dark pt-24 text-white">
-      <div className="relative z-10 mx-auto max-w-6xl px-6">
+      <div className="relative z-10 mx-auto flex max-w-6xl flex-col gap-10 px-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="max-w-xl">
           <span className="mb-5 block font-mono text-sm uppercase tracking-[0.16em] text-nnm-gold">
             Municipal Corporation · Government of Bihar
@@ -37,6 +38,9 @@ export function Hero() {
               See all services
             </Link>
           </div>
+        </div>
+        <div className="mb-14 lg:mt-2">
+          <HeroDignitaries />
         </div>
       </div>
       <div className="tear" />

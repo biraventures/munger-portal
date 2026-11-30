@@ -29,6 +29,7 @@ import { enforcementRouter, encroachmentRouter, mobileCourtRouter } from "./enfo
 import { publicDocumentRouter } from "./publicDocument.routes";
 import { documentManagerRouter } from "./documentManager.routes";
 import { whosWhoManagerRouter, whosWhoPublicRouter } from "./whosWho.routes";
+import { websitePublicRouter } from "./websiteContent.routes";
 import { publicMutationRouter } from "./publicMutation.routes";
 import { publicBuildingPermitRouter } from "./publicBuildingPermit.routes";
 import { publicNewHoldingRouter } from "./publicNewHolding.routes";
@@ -94,6 +95,7 @@ apiRouter.use("/public-documents", publicDocumentRouter);
 apiRouter.use("/document-manager", documentManagerRouter);
 // Who's Who page: public read-only list + photos, and the operator -> City Manager -> DMC entry workflow.
 apiRouter.use("/whos-who", whosWhoPublicRouter);
+apiRouter.use("/website", websitePublicRouter);
 apiRouter.use("/whos-who-manager", whosWhoManagerRouter);
 // Online mutation applications from the public (migration 131).
 apiRouter.use("/public/mutation", publicMutationRouter);

@@ -32,6 +32,21 @@ import {
 } from "../controllers/surveyorAssignment.controller";
 import { Router } from "express";
 import {
+  getAdminGalleryPhoto,
+  getAdminWebsiteContent,
+  postGalleryPhoto,
+  putGalleryPhoto,
+  removeGalleryPhoto,
+  postDignitary,
+  postLink,
+  postReorderDignitaries,
+  postReorderLinks,
+  putDignitary,
+  putLink,
+  removeDignitary,
+  removeLink,
+} from "../controllers/websiteContent.controller";
+import {
   getBulkReceiptCollectors,
   getBulkReceipts,
   getInstruments,
@@ -663,6 +678,21 @@ adminRouter.post("/surveyor-work/:type/:id/assign", requireAdminRole("tax_daroga
 // Municipal Commissioner: which wards each Tax Surveyor covers (work in those wards is assigned to them automatically).
 adminRouter.post("/tax-surveyors/:username/wards", requireAdminRole("commissioner"), setSurveyorWardsHandler);
 // ... and the wards each MIG Surveyor (old holdings only) works in - several MIG Surveyors may share a ward.
+// Home page: dignitaries' photos, the event photo gallery and links to other government websites - Commissioner only.
+const requireCommissioner = requireAdminRole("commissioner");
+adminRouter.get("/website-content", requireCommissioner, getAdminWebsiteContent);
+adminRouter.post("/website-content/dignitaries", requireCommissioner, postDignitary);
+adminRouter.post("/website-content/dignitaries/reorder", requireCommissioner, postReorderDignitaries);
+adminRouter.put("/website-content/dignitaries/:id", requireCommissioner, putDignitary);
+adminRouter.delete("/website-content/dignitaries/:id", requireCommissioner, removeDignitary);
+adminRouter.post("/website-content/links", requireCommissioner, postLink);
+adminRouter.post("/website-content/links/reorder", requireCommissioner, postReorderLinks);
+adminRouter.put("/website-content/links/:id", requireCommissioner, putLink);
+adminRouter.delete("/website-content/links/:id", requireCommissioner, removeLink);
+adminRouter.post("/website-content/gallery", requireCommissioner, postGalleryPhoto);
+adminRouter.get("/website-content/gallery/:id/photo", requireCommissioner, getAdminGalleryPhoto);
+adminRouter.put("/website-content/gallery/:id", requireCommissioner, putGalleryPhoto);
+adminRouter.delete("/website-content/gallery/:id", requireCommissioner, removeGalleryPhoto);
 adminRouter.get("/mig-surveyors", requireAdminRole("commissioner"), listMigSurveyorsHandler);
 adminRouter.post("/mig-surveyors/:username/wards", requireAdminRole("commissioner"), setMigSurveyorWardsHandler);
 

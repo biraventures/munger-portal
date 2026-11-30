@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { GovernmentLinks } from "@/components/government-links";
 
 export function SiteFooter() {
   return (
     <footer className="bg-nnm-blue-dark py-9 text-[13.5px] text-white/75">
+      <GovernmentLinks />
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6">
         <span>© 2026 Munger Nagar Nigam · Government of Bihar</span>
-        <div className="flex gap-5">
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
           <Link href="#about" className="hover:text-white">
             About
           </Link>
@@ -17,6 +19,9 @@ export function SiteFooter() {
           </Link>
           <Link href="/documents" className="hover:text-white">
             Documents
+          </Link>
+          <Link href="/gallery" className="hover:text-white">
+            Gallery
           </Link>
           <Link href="#contact" className="hover:text-white">
             Contact
