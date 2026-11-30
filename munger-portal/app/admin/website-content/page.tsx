@@ -1,7 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowDown, ArrowUp, ExternalLink, ImageIcon, Images, Link2, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ExternalLink,
+  ImageIcon,
+  Images,
+  Link2,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import {
@@ -29,8 +42,10 @@ type Tab = "dignitaries" | "gallery" | "links";
 
 const inputClass = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none";
 const labelClass = "mb-1 block text-xs font-semibold text-slate-600";
-const btnPrimary = "inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50";
-const btnGhost = "inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-40";
+const btnPrimary =
+  "inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50";
+const btnGhost =
+  "inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-40";
 
 function errText(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong.";
@@ -69,7 +84,9 @@ export default function WebsiteContentPage() {
     return (
       <div className="min-h-screen bg-slate-50">
         <AdminHeader admin={admin} />
-        <main className="mx-auto max-w-3xl px-6 py-10 text-sm text-slate-600">Only the Municipal Commissioner can change the website content.</main>
+        <main className="mx-auto max-w-3xl px-6 py-10 text-sm text-slate-600">
+          Only the Municipal Commissioner can change the website content.
+        </main>
       </div>
     );
   }
@@ -147,7 +164,15 @@ function DignitariesTab({ list, setList }: { list: Dignitary[]; setList: (l: Dig
     setEditing(d ? d.id : "new");
     setForm(
       d
-        ? { nameHi: d.nameHi ?? "", nameEn: d.nameEn, postHi: d.postHi ?? "", postEn: d.postEn, active: d.active, photo: null, removePhoto: false }
+        ? {
+            nameHi: d.nameHi ?? "",
+            nameEn: d.nameEn,
+            postHi: d.postHi ?? "",
+            postEn: d.postEn,
+            active: d.active,
+            photo: null,
+            removePhoto: false,
+          }
         : EMPTY_DIGNITARY,
     );
   }
@@ -190,8 +215,8 @@ function DignitariesTab({ list, setList }: { list: Dignitary[]; setList: (l: Dig
   return (
     <section>
       <p className="mb-4 text-sm text-slate-600">
-        Shown on the right of the red strip at the top of the home page, two to a row, in this order (for example PM, CM, then Union MoHUA Minister,
-        State UDHD Minister). Only entries that are switched on and have a photo appear.
+        Shown on the right of the red strip at the top of the home page, two to a row, in this order (for example PM, CM, then Union MoHUA
+        Minister, State UDHD Minister). Only entries that are switched on and have a photo appear.
       </p>
       {err && <p className="mb-3 text-sm text-red-600">{err}</p>}
 
@@ -222,7 +247,11 @@ function DignitariesTab({ list, setList }: { list: Dignitary[]; setList: (l: Dig
                 />
               </label>
               {preview && !form.removePhoto && editing !== "new" && !form.photo && (
-                <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setForm({ ...form, removePhoto: true })}>
+                <button
+                  type="button"
+                  className="text-xs text-red-600 hover:underline"
+                  onClick={() => setForm({ ...form, removePhoto: true })}
+                >
                   Remove photo
                 </button>
               )}
@@ -231,11 +260,21 @@ function DignitariesTab({ list, setList }: { list: Dignitary[]; setList: (l: Dig
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelClass}>Name (Hindi)</label>
-                <input className={inputClass} value={form.nameHi} onChange={(e) => setForm({ ...form, nameHi: e.target.value })} placeholder="श्री ..." />
+                <input
+                  className={inputClass}
+                  value={form.nameHi}
+                  onChange={(e) => setForm({ ...form, nameHi: e.target.value })}
+                  placeholder="श्री ..."
+                />
               </div>
               <div>
                 <label className={labelClass}>Name (English) *</label>
-                <input className={inputClass} value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} placeholder="Shri ..." />
+                <input
+                  className={inputClass}
+                  value={form.nameEn}
+                  onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
+                  placeholder="Shri ..."
+                />
               </div>
               <div>
                 <label className={labelClass}>Designation (Hindi)</label>
@@ -256,7 +295,8 @@ function DignitariesTab({ list, setList }: { list: Dignitary[]; setList: (l: Dig
                 />
               </div>
               <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-                <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Show on the website
+                <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Show on the
+                website
               </label>
             </div>
           </div>
@@ -301,7 +341,13 @@ function DignitariesTab({ list, setList }: { list: Dignitary[]; setList: (l: Dig
               <button type="button" aria-label="Move up" className={btnGhost} disabled={i === 0} onClick={() => reorder(i, -1)}>
                 <ArrowUp className="h-4 w-4" />
               </button>
-              <button type="button" aria-label="Move down" className={btnGhost} disabled={i === list.length - 1} onClick={() => reorder(i, 1)}>
+              <button
+                type="button"
+                aria-label="Move down"
+                className={btnGhost}
+                disabled={i === list.length - 1}
+                onClick={() => reorder(i, 1)}
+              >
                 <ArrowDown className="h-4 w-4" />
               </button>
               <button type="button" className={btnGhost} onClick={() => start(d)}>
@@ -355,7 +401,11 @@ function GalleryTab({ list, setList }: { list: GalleryPhoto[]; setList: (l: Gall
     setErr(null);
     setPreview(null);
     setEditing(p ? p.id : "new");
-    setForm(p ? { captionHi: p.captionHi ?? "", captionEn: p.captionEn, eventDate: p.eventDate ?? "", active: p.active, photo: null } : EMPTY_GALLERY);
+    setForm(
+      p
+        ? { captionHi: p.captionHi ?? "", captionEn: p.captionEn, eventDate: p.eventDate ?? "", active: p.active, photo: null }
+        : EMPTY_GALLERY,
+    );
   }
 
   async function save() {
@@ -406,7 +456,11 @@ function GalleryTab({ list, setList }: { list: GalleryPhoto[]; setList: (l: Gall
                   // eslint-disable-next-line @next/next/no-img-element -- local preview
                   <img src={preview} alt="" className="h-full w-full object-cover" />
                 ) : editing !== "new" ? (
-                  <AdminGalleryThumb id={editing} version={list.find((p) => p.id === editing)?.photoVersion ?? ""} className="h-full w-full object-cover" />
+                  <AdminGalleryThumb
+                    id={editing}
+                    version={list.find((p) => p.id === editing)?.photoVersion ?? ""}
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
                   <ImageIcon className="h-8 w-8 text-slate-300" />
                 )}
@@ -436,10 +490,16 @@ function GalleryTab({ list, setList }: { list: GalleryPhoto[]; setList: (l: Gall
               </div>
               <div>
                 <label className={labelClass}>Date of the event</label>
-                <input type="date" className={inputClass} value={form.eventDate} onChange={(e) => setForm({ ...form, eventDate: e.target.value })} />
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={form.eventDate}
+                  onChange={(e) => setForm({ ...form, eventDate: e.target.value })}
+                />
               </div>
               <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
-                <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Show on the website
+                <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Show on the
+                website
               </label>
             </div>
           </div>
@@ -462,7 +522,10 @@ function GalleryTab({ list, setList }: { list: GalleryPhoto[]; setList: (l: Gall
       ) : (
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {list.map((p) => (
-            <li key={p.id} className={`overflow-hidden rounded-lg border bg-white ${p.active ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
+            <li
+              key={p.id}
+              className={`overflow-hidden rounded-lg border bg-white ${p.active ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}
+            >
               <AdminGalleryThumb id={p.id} version={p.photoVersion} className="aspect-[4/3] w-full object-cover" />
               <div className="p-3">
                 <p className="line-clamp-2 text-sm font-semibold text-slate-900">{p.captionEn}</p>
@@ -540,7 +603,9 @@ function LinksTab({ list, setList }: { list: WebsiteLink[]; setList: (l: Website
 
   return (
     <section>
-      <p className="mb-4 text-sm text-slate-600">Links to other government websites, shown under &quot;Important links&quot; at the bottom of every public page.</p>
+      <p className="mb-4 text-sm text-slate-600">
+        Links to other government websites, shown under &quot;Important links&quot; at the bottom of every public page.
+      </p>
       {err && <p className="mb-3 text-sm text-red-600">{err}</p>}
 
       {editing !== null && (
@@ -557,10 +622,16 @@ function LinksTab({ list, setList }: { list: WebsiteLink[]; setList: (l: Website
             </div>
             <div className="sm:col-span-2">
               <label className={labelClass}>Website address *</label>
-              <input className={inputClass} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://..." />
+              <input
+                className={inputClass}
+                value={form.url}
+                onChange={(e) => setForm({ ...form, url: e.target.value })}
+                placeholder="https://..."
+              />
             </div>
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Show on the website
+              <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Show on the
+              website
             </label>
           </div>
           <div className="mt-5 flex gap-2">
@@ -581,7 +652,12 @@ function LinksTab({ list, setList }: { list: WebsiteLink[]; setList: (l: Website
               <p className="font-semibold text-slate-900">
                 {l.titleEn} {l.titleHi && <span className="font-normal text-slate-500">· {l.titleHi}</span>}
               </p>
-              <a href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-sm text-slate-500 hover:underline">
+              <a
+                href={l.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 break-all text-sm text-slate-500 hover:underline"
+              >
                 {l.url} <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
               {!l.active && <p className="text-xs text-slate-400">Hidden from the website</p>}
@@ -590,7 +666,13 @@ function LinksTab({ list, setList }: { list: WebsiteLink[]; setList: (l: Website
               <button type="button" aria-label="Move up" className={btnGhost} disabled={i === 0} onClick={() => reorder(i, -1)}>
                 <ArrowUp className="h-4 w-4" />
               </button>
-              <button type="button" aria-label="Move down" className={btnGhost} disabled={i === list.length - 1} onClick={() => reorder(i, 1)}>
+              <button
+                type="button"
+                aria-label="Move down"
+                className={btnGhost}
+                disabled={i === list.length - 1}
+                onClick={() => reorder(i, 1)}
+              >
                 <ArrowDown className="h-4 w-4" />
               </button>
               <button type="button" className={btnGhost} onClick={() => start(l)}>

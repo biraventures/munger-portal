@@ -37,8 +37,10 @@ export interface GalleryPhoto {
   active: boolean;
 }
 
-export const dignitaryPhotoUrl = (d: Pick<Dignitary, "id" | "photoVersion">) => `${API_BASE_URL}/website/dignitaries/${d.id}/photo?v=${d.photoVersion}`;
-export const galleryPhotoUrl = (p: Pick<GalleryPhoto, "id" | "photoVersion">) => `${API_BASE_URL}/website/gallery/${p.id}/photo?v=${p.photoVersion}`;
+export const dignitaryPhotoUrl = (d: Pick<Dignitary, "id" | "photoVersion">) =>
+  `${API_BASE_URL}/website/dignitaries/${d.id}/photo?v=${d.photoVersion}`;
+export const galleryPhotoUrl = (p: Pick<GalleryPhoto, "id" | "photoVersion">) =>
+  `${API_BASE_URL}/website/gallery/${p.id}/photo?v=${p.photoVersion}`;
 
 export function formatEventDate(d: string | null): string {
   if (!d) return "";

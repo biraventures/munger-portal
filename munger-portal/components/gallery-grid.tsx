@@ -50,8 +50,18 @@ export function GalleryGrid({ photos }: { photos: GalleryPhoto[] }) {
       </ul>
 
       {current && open !== null && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4" onClick={() => setOpen(null)}>
-          <button type="button" aria-label="Close" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20" onClick={() => setOpen(null)}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4"
+          onClick={() => setOpen(null)}
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+            onClick={() => setOpen(null)}
+          >
             <X className="h-6 w-6" />
           </button>
           {photos.length > 1 && (
@@ -73,7 +83,9 @@ export function GalleryGrid({ photos }: { photos: GalleryPhoto[] }) {
             <figcaption className="mt-3 text-center text-white">
               <span className="block text-[15px] font-semibold">{current.captionHi || current.captionEn}</span>
               {current.captionHi && <span className="block text-[13px] text-white/75">{current.captionEn}</span>}
-              {current.eventDate && <span className="mt-1 block font-mono text-[12px] text-white/60">{formatEventDate(current.eventDate)}</span>}
+              {current.eventDate && (
+                <span className="mt-1 block font-mono text-[12px] text-white/60">{formatEventDate(current.eventDate)}</span>
+              )}
             </figcaption>
           </figure>
           {photos.length > 1 && (
