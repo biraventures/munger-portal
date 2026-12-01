@@ -135,8 +135,9 @@ function ReportPropertyDiscrepancyContent() {
     }
     const photoProblem = missingDiscrepancyPhotos(
       photoNeeds,
-      { site: !!capture.photoFile, aadhaar: !!capture.aadhaarFile, owner: !!capture.ownerFile },
+      { site: !!capture.photoFile, aadhaar: !!capture.aadhaarFile, owner: !!capture.ownerFile, receipt: !!capture.previousReceiptFile },
       form,
+      isOld,
     );
     if (photoProblem) {
       setSubmitError(photoProblem);
@@ -147,7 +148,7 @@ function ReportPropertyDiscrepancyContent() {
     try {
       const [photoBase64Data, previousReceiptPhotoBase64Data, aadhaarPhotoBase64Data, ownerPhotoBase64Data] = await Promise.all([
         capture.photoFile ? fileToBase64(capture.photoFile) : undefined,
-        capture.previousReceiptFile ? fileToBase64(capture.previousReceiptFile) : undefined,
+        capture.previousReceiptFile && !form.receiptRefused ? fileToBase64(capture.previousReceiptFile) : undefined,
         capture.aadhaarFile && !form.ownerDeceased && !form.aadhaarRefused ? fileToBase64(capture.aadhaarFile) : undefined,
         capture.ownerFile ? fileToBase64(capture.ownerFile) : undefined,
       ]);
@@ -392,6 +393,7 @@ function ReportPropertyDiscrepancyContent() {
               onChange={setCapture}
               hideAadhaar={form.ownerDeceased || form.aadhaarRefused}
               needs={photoNeeds}
+              oldHolding={isOld ? { form, onFormChange: setForm } : undefined}
             />
 
             {submitError && (

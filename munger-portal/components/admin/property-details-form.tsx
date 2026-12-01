@@ -26,6 +26,10 @@ export interface AdminPropertyFormState {
   ownerDeceased: boolean;
   /** The owner does not agree to give Aadhaar details: no Aadhaar number is required. */
   aadhaarRefused: boolean;
+  /** Old holding survey: the owner refused to give the old tax receipt (tax paid till stays as it is). */
+  receiptRefused: boolean;
+  /** Old holding survey: the year tax was paid till, as on the old receipt ("" = not stated). */
+  taxPaidTillYear: string;
   areaSqft: string;
   address: string;
   ward: string;
@@ -48,6 +52,8 @@ export function blankAdminPropertyForm(): AdminPropertyFormState {
     aadhaarNumber: "",
     ownerDeceased: false,
     aadhaarRefused: false,
+    receiptRefused: false,
+    taxPaidTillYear: "",
     areaSqft: "",
     address: "",
     ward: "",
@@ -70,6 +76,8 @@ export function propertyFormToPayload(form: AdminPropertyFormState): Record<stri
     aadhaarNumber: form.ownerDeceased || form.aadhaarRefused ? null : form.aadhaarNumber.trim() || null,
     ...(form.ownerDeceased ? { ownerDeceased: true } : {}),
     ...(form.aadhaarRefused && !form.ownerDeceased ? { aadhaarRefused: true } : {}),
+    // Old holding survey: with the receipt, the year tax was paid till as on it; without it, that year stays as it is.
+    ...(form.receiptRefused ? { receiptRefused: true } : form.taxPaidTillYear ? { taxPaidTillYear: form.taxPaidTillYear } : {}),
     areaSqft: Number(form.areaSqft) || 0,
     address: form.address.trim(),
     ward: form.ward.trim() || null,
@@ -108,6 +116,8 @@ export function propertyFormFromProposedData(data: Record<string, unknown>): Adm
     aadhaarNumber: String(data.aadhaarNumber ?? ""),
     ownerDeceased: data.ownerDeceased === true,
     aadhaarRefused: data.aadhaarRefused === true,
+    receiptRefused: data.receiptRefused === true,
+    taxPaidTillYear: String(data.taxPaidTillYear ?? ""),
     areaSqft: String(data.areaSqft ?? ""),
     address: String(data.address ?? ""),
     ward: String(data.ward ?? ""),
@@ -146,6 +156,8 @@ export function propertyFormFromExisting(property: Record<string, unknown>, floo
     aadhaarNumber: String(property.aadhaar_number ?? ""),
     ownerDeceased: false,
     aadhaarRefused: false,
+    receiptRefused: false,
+    taxPaidTillYear: "",
     areaSqft: String(property.area_sqft ?? ""),
     address: String(property.address ?? ""),
     ward: String(property.ward ?? ""),

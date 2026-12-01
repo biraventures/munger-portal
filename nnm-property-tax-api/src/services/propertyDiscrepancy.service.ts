@@ -104,6 +104,14 @@ async function assertOldHoldingOpenForEntry(holdingNo: string): Promise<void> {
   if (rows[0]) throw ApiError.badRequest(`${rows[0].reported_by_display_name}'s entry for this holding was sent back for correction - it is being redone.`);
 }
 
+/**
+ * The year tax was paid till changes only through an old holding survey that has the old receipt (the surveyor states
+ * the year from it). Any other report - or a survey where the owner refused the receipt - leaves it as it is.
+ */
+function keepPaidTillWithoutReceipt(proposedData: PropertySaveInput, oldHolding: boolean): void {
+  if (!oldHolding || proposedData.receiptRefused) delete proposedData.taxPaidTillYear;
+}
+
 export async function reportPropertyDiscrepancy(
   holdingNo: string,
   admin: AdminTokenPayload,
@@ -123,13 +131,21 @@ export async function reportPropertyDiscrepancy(
   if (existingPending) throw ApiError.badRequest("This holding already has a discrepancy report pending review.");
   if (holdingNo.startsWith(MIGRATED_HOLDING_NO_PREFIX)) await assertOldHoldingOpenForEntry(holdingNo);
 
+  const oldHolding = holdingNo.startsWith(MIGRATED_HOLDING_NO_PREFIX);
   const needs = discrepancyPhotoNeeds(property, await propertyRepository.findFloorsByHoldingNo(holdingNo), proposedData);
   const missing = missingDiscrepancyPhotos(
     needs,
-    { site: !!photos.photoBase64Data, aadhaar: !!photos.aadhaarPhotoBase64Data, owner: !!photos.ownerPhotoBase64Data },
+    {
+      site: !!photos.photoBase64Data,
+      aadhaar: !!photos.aadhaarPhotoBase64Data,
+      owner: !!photos.ownerPhotoBase64Data,
+      receipt: !!photos.previousReceiptPhotoBase64Data,
+    },
     proposedData,
+    oldHolding,
   );
   if (missing) throw ApiError.badRequest(missing);
+  keepPaidTillWithoutReceipt(proposedData, oldHolding);
 
   const savedPhotos = await saveAllDiscrepancyPhotos(holdingNo, photos);
 
@@ -221,11 +237,17 @@ export async function approveDiscrepancyAtCurrentStage(
   id: number,
   admin: AdminTokenPayload,
   notes: string | undefined,
-  editedData: PropertySaveInput | undefined,
+  editedInput: PropertySaveInput | undefined,
 ): Promise<PropertyDiscrepancyRequestRow> {
   const request = await propertyDiscrepancyRepository.findById(id);
   if (!request) throw ApiError.notFound("Discrepancy request not found");
   assertActionable(request, admin);
+  // A reviewer's edit form does not carry the tax paid till year the surveyor took from the old receipt: keep it.
+  const surveyed = request.proposed_data as PropertySaveInput;
+  const editedData: PropertySaveInput | undefined =
+    editedInput && editedInput.taxPaidTillYear === undefined && surveyed?.taxPaidTillYear !== undefined
+      ? { ...editedInput, taxPaidTillYear: surveyed.taxPaidTillYear, receiptRefused: surveyed.receiptRefused }
+      : editedInput;
 
   const dataForwarded = editedData ?? request.proposed_data;
   const decision = editedData ? "edited_and_forwarded" : "approved";
@@ -401,12 +423,15 @@ export async function resubmitDiscrepancyAfterRevert(
           site: !!photos.photoBase64Data || !!request.photo_path,
           aadhaar: !!photos.aadhaarPhotoBase64Data || !!request.aadhaar_photo_path,
           owner: !!photos.ownerPhotoBase64Data || !!request.owner_photo_path,
+          receipt: !!photos.previousReceiptPhotoBase64Data || !!request.previous_receipt_photo_path,
         },
         proposedData,
+        request.holding_no.startsWith(MIGRATED_HOLDING_NO_PREFIX),
       );
       if (missing) throw ApiError.badRequest(missing);
     }
   }
+  keepPaidTillWithoutReceipt(proposedData, request.holding_no.startsWith(MIGRATED_HOLDING_NO_PREFIX));
 
   // A photo not re-attached on resubmission keeps whatever was on file from the original submission.
   const savedPhotos = await saveAllDiscrepancyPhotos(request.holding_no, photos);

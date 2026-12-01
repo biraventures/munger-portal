@@ -169,6 +169,9 @@ async function saveArvBands(holdingNo: string, d: MigratedRowData): Promise<void
 }
 
 /** Creates one MUNG-MIG holding (+ its survey record and first history version). Returns the new holding number. */
+/** Creation year of an old holding whose record does not give one. */
+export const MIG_DEFAULT_CREATION_YEAR = "1990-1991";
+
 export async function createMigratedHolding(
   d: MigratedRowData,
   actorDisplayName: string,
@@ -185,8 +188,9 @@ export async function createMigratedHolding(
     const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; // Indian FY starts in April
     return `${startYear}-${startYear + 1}`;
   })();
-  // The holding's real creation year from the old record when given (it decides which years are due); else this year.
-  const creationYear = creationYearLabel(d.holdingCreationYear) ?? currentAssessmentYear;
+  // The holding's real creation year from the old record when given (it decides which years are due); else 1990-91,
+  // so that with no last payment year the dues run from 1990 (and with one, from the year after it).
+  const creationYear = creationYearLabel(d.holdingCreationYear) ?? MIG_DEFAULT_CREATION_YEAR;
   // The old record's Last Payment Year is the year tax was paid till; blank = nothing paid since creation.
   const paidTill = creationYearLabel(d.lastPaymentYear);
   await pool.query(

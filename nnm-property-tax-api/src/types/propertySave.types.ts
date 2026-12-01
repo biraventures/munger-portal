@@ -49,6 +49,9 @@ export interface PropertySaveInput {
   ownerDeceased?: boolean;
   /** Field reports only: the owner does not agree to give Aadhaar details, so the number is not required. */
   aadhaarRefused?: boolean;
+  /** Old (MUNG-MIG-) holding survey only: the owner refused to give the old tax receipt, so the tax paid till year stays
+   *  as it is (a survey with the receipt states the year from it). */
+  receiptRefused?: boolean;
   /** Required whenever the floors change (see FloorChangeInput). */
   floorChange?: FloorChangeInput | null;
   /** Operator's change request only, not stored in proposed_data: photo of the premises (required for a use change). */

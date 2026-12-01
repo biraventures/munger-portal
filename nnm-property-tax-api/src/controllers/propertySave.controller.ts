@@ -83,6 +83,8 @@ export const propertySaveSchema = z.object({
   ownerDeceased: z.boolean().optional(),
   // Field reports only: the owner does not agree to give Aadhaar details.
   aadhaarRefused: z.boolean().optional(),
+  // Old holding survey only: the owner refused to give the old tax receipt (tax paid till stays as it is).
+  receiptRefused: z.boolean().optional(),
   floorChange: z
     .object({
       mode: z.literal("per_floor").optional(),
