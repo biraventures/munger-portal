@@ -164,6 +164,8 @@ export function TradeLicenseApplicationForm({
     }
   }
   const clear = (docType: TradeLicenseDocType) => setDocs((d) => ({ ...d, [docType]: undefined }));
+  // Self-owned premises with the holding tax receipt of that holding attached: the sale / purchase deed is optional.
+  const deedExcused = form.areaOwnership === "self_owned" && !form.isNnmShop && !!docs.holding_receipt;
   const fileProps = (docType: TradeLicenseDocType) => ({
     value: docs[docType],
     busy: uploading === docType,
@@ -253,7 +255,7 @@ export function TradeLicenseApplicationForm({
         ["holding_receipt", !form.isNnmShop, "holding tax payment receipt"],
         ["bpl_proof", !!form.isBpl, "BPL proof"],
         ["gstr_3b", !!form.isGstRegistered, "GSTR-3B return"],
-        ["premises_agreement", true, "agreement / deed of the business premises"],
+        ["premises_agreement", !deedExcused, "agreement / deed of the business premises"],
         ["pan_applicant", true, "PAN card of applicant"],
         ["shop_photo", true, "photo of shop"],
       ];
@@ -523,8 +525,16 @@ export function TradeLicenseApplicationForm({
                     ? "Sale / purchase deed of the business premises"
                     : "Rental / lease / sale-purchase agreement of the business premises"
             }
-            hint={form.areaOwnership ? undefined : "Choose the ownership of the business premises above to see which document is needed."}
-            required={isPublic}
+            hint={
+              !form.areaOwnership
+                ? "Choose the ownership of the business premises above to see which document is needed."
+                : deedExcused
+                  ? "Not needed - the holding tax receipt of the premises is attached. Attach it if you have it."
+                  : form.areaOwnership === "self_owned" && !form.isNnmShop
+                    ? "Not needed if you attach the holding tax receipt of the premises above."
+                    : undefined
+            }
+            required={isPublic && !deedExcused}
             {...fileProps("premises_agreement")}
           />
 

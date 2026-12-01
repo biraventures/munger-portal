@@ -36,7 +36,8 @@ export async function submitTradeLicenseApplication(
       missing("holding_receipt", !input.isNnmShop),
       missing("bpl_proof", !!input.isBpl),
       missing("gstr_3b", !!input.isGstRegistered),
-      missing("premises_agreement"),
+      // Self-owned premises with the holding tax receipt of that holding: the sale / purchase deed is not needed.
+      missing("premises_agreement", !(input.areaOwnership === "self_owned" && !input.isNnmShop && types.has("holding_receipt"))),
       missing("pan_applicant"),
       missing("shop_photo"),
     ].filter(Boolean);
