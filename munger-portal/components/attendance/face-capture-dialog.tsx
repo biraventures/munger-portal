@@ -45,8 +45,9 @@ const STRINGS = {
     dupThis: "Photo now",
     dupOther: "Already enrolled as",
     dupHelp: "Compare the two photos and choose:",
-    dupDifferent: "They are different people (e.g. brothers) - enrol anyway",
-    dupReason: "Why are they different people? (at least 10 characters - this enrolment is flagged with your reason)",
+    dupDifferent: "Different people (look-alikes, brothers...) - enrol anyway",
+    dupReason: "Reason (optional) - the enrolment is flagged for review with your name",
+    anywayRetake: "Enrol anyway is kept - take the photos again.",
     dupWrong: "Same person - remove the face enrolled for {name} and enrol it here",
     dupWrongConfirm: "Remove the face enrolled for {name} (it is this worker's face) and enrol it for this worker? {name} will have to be enrolled again with their own face.",
     dupCancel: "Same person on the roster twice - cancel and check the roster",
@@ -81,8 +82,9 @@ const STRINGS = {
     dupThis: "अभी की फ़ोटो",
     dupOther: "पहले से पंजीकृत",
     dupHelp: "दोनों फ़ोटो मिलाएँ और चुनें:",
-    dupDifferent: "ये अलग-अलग व्यक्ति हैं (जैसे भाई) - फिर भी पंजीकरण करें",
-    dupReason: "ये अलग व्यक्ति क्यों हैं? (कम से कम 10 अक्षर - यह पंजीकरण आपके कारण के साथ चिह्नित होगा)",
+    dupDifferent: "अलग-अलग व्यक्ति (मिलते-जुलते चेहरे, भाई...) - फिर भी पंजीकरण करें",
+    dupReason: "कारण (वैकल्पिक) - यह पंजीकरण आपके नाम के साथ समीक्षा के लिए चिह्नित होगा",
+    anywayRetake: "'फिर भी पंजीकरण' चुना हुआ है - फोटो दोबारा लें।",
     dupWrong: "एक ही व्यक्ति - {name} के नाम पर पंजीकृत चेहरा हटाएँ और यहाँ पंजीकरण करें",
     dupWrongConfirm: "{name} के नाम पर पंजीकृत चेहरा (जो इस कर्मचारी का है) हटाकर इस कर्मचारी के लिए पंजीकृत करें? {name} का पंजीकरण उनके अपने चेहरे से फिर से करना होगा।",
     dupCancel: "रोस्टर में एक ही व्यक्ति दो बार - रद्द करें और रोस्टर जाँचें",
@@ -131,6 +133,8 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
   const [turnImg, setTurnImg] = useState<string | null>(null);
   const [dup, setDup] = useState<(FaceLookAlike & { photo: string | null }) | null>(null);
   const [dupReason, setDupReason] = useState("");
+  // "Enrol anyway" chosen on the look-alike screen: kept if the photos have to be taken again.
+  const [anyway, setAnyway] = useState<{ staffId: number; reason: string } | null>(null);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -196,7 +200,12 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
       if (purpose === "enrol") {
         setTurnImg(img);
         try {
-          await submitFaceEnrol(challenge.challengeId, front!, img, true);
+          const r = await submitFaceEnrol(challenge.challengeId, front!, img, true, anyway ?? undefined);
+          if (r.flagged) {
+            setMessage(s.flagged);
+            setStep("done");
+            return;
+          }
         } catch (err) {
           const d = lookAlikeOf(err);
           if (!d) throw err;
@@ -234,17 +243,16 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
     setError(null);
     try {
       if (how === "wrong") await removeFaceEnrolment(dup.other.staffId);
-      const r = await submitFaceEnrol(
-        challenge.challengeId,
-        front,
-        turnImg,
-        true,
-        how === "different" ? { staffId: dup.other.staffId, reason: dupReason.trim() } : undefined,
-      );
+      const choice = how === "different" ? { staffId: dup.other.staffId, reason: dupReason.trim() } : undefined;
+      if (choice) setAnyway(choice);
+      const r = await submitFaceEnrol(challenge.challengeId, front, turnImg, true, choice);
       setMessage(r.flagged ? s.flagged : s.enrolled);
       setStep("done");
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // e.g. the head-turn check failed: the photos must be taken again (the "enrol anyway" choice is kept).
+      const text = err instanceof Error ? err.message : String(err);
+      setMessage(how === "different" ? `${text} ${s.anywayRetake}` : text);
+      setStep("failed");
     } finally {
       setBusy(false);
     }
@@ -424,7 +432,7 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
               />
               <button
                 onClick={() => resolveDuplicate("different")}
-                disabled={busy || dupReason.trim().length < 10}
+                disabled={busy}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-amber-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />} {s.dupDifferent}

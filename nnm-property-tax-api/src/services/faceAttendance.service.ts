@@ -291,7 +291,8 @@ export async function enrolFace(
   frontB64: string,
   turnB64: string,
   consent: boolean,
-  /** The officer confirms the face is a different person from this look-alike (e.g. brothers), with a reason. */
+  /** "Enrol anyway": the officer confirms the face is a different person from the look-alike (e.g. brothers), at any
+   *  level of similarity; the reason is optional. The enrolment is flagged for review with the officer's name. */
   differentFrom?: { staffId: number; reason: string },
 ) {
   assertEnabled();
@@ -319,8 +320,13 @@ export async function enrolFace(
         await pool.query(`UPDATE face_enrolments SET active = FALSE, removed_at = now(), removed_by_username = $2 WHERE id = $1`, [other.id, user.username]);
         await deleteSubject(other.subject);
         console.log(`[face] enrolment of staff ${other.staff_id} (left service) retired - same face enrolled for staff ${ch.staffId} by ${user.username}`);
-      } else if (differentFrom && differentFrom.staffId === Number(other.staff_id) && differentFrom.reason.trim().length >= 10) {
-        duplicate = { staffId: Number(other.staff_id), similarity: top.similarity, reason: differentFrom.reason.trim() };
+      } else if (differentFrom) {
+        // Holds for whichever look-alike is found now, even if it is not the one first shown.
+        duplicate = {
+          staffId: Number(other.staff_id),
+          similarity: top.similarity,
+          reason: differentFrom.reason.trim() || `Enrolled anyway by ${user.username} (no reason given)`,
+        };
       } else {
         // Let the officer look at both faces and decide, with the same photos (the session is kept open for 5 minutes).
         await pool.query(`UPDATE face_challenges SET used_at = NULL, expires_at = GREATEST(expires_at, now() + interval '5 minutes') WHERE id = $1`, [challengeId]);
