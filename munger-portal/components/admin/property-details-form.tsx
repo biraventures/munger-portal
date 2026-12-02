@@ -149,11 +149,44 @@ export function propertyFormFromProposedData(data: Record<string, unknown>): Adm
   };
 }
 
+// Values from old uploads can be stored loosely ("rcc", "Self", "2015-16", an Aadhaar with spaces or "NA"); the form
+// takes them in the form the server accepts, so a dropdown never shows one value while holding another.
+function cleanAadhaar(v: unknown): string {
+  const digits = String(v ?? "").replace(/[\s-]/g, "");
+  return /^\d{12}$/.test(digits) ? digits : "";
+}
+function cleanYear(v: unknown): string {
+  const t = String(v ?? "").trim();
+  const short = /^(\d{4})\s*[-/]\s*(\d{2})$/.exec(t);
+  if (short) return `${short[1]}-${short[1]!.slice(0, 2)}${short[2]}`;
+  const long = /^(\d{4})\s*[-/]\s*(\d{4})$/.exec(t);
+  return long ? `${long[1]}-${long[2]}` : t;
+}
+function cleanRoadType(v: unknown): "PMR" | "MR" | "OR" {
+  const t = String(v ?? "")
+    .trim()
+    .toUpperCase();
+  return t === "PMR" || t === "OR" ? t : "MR";
+}
+function cleanConstType(v: unknown): "RCC" | "Asbestos" | "Other" {
+  const t = String(v ?? "")
+    .trim()
+    .toLowerCase();
+  return t === "rcc" ? "RCC" : t === "asbestos" ? "Asbestos" : t === "other" ? "Other" : "RCC";
+}
+function cleanOccupancy(v: unknown): "self" | "rented" {
+  return String(v ?? "")
+    .trim()
+    .toLowerCase() === "rented"
+    ? "rented"
+    : "self";
+}
+
 export function propertyFormFromExisting(property: Record<string, unknown>, floors: Record<string, unknown>[]): AdminPropertyFormState {
   return {
     ownerName: String(property.owner_name ?? ""),
     mobileNo: String(property.mobile_no ?? ""),
-    aadhaarNumber: String(property.aadhaar_number ?? ""),
+    aadhaarNumber: cleanAadhaar(property.aadhaar_number),
     ownerDeceased: false,
     aadhaarRefused: false,
     receiptRefused: false,
@@ -161,11 +194,11 @@ export function propertyFormFromExisting(property: Record<string, unknown>, floo
     areaSqft: String(property.area_sqft ?? ""),
     address: String(property.address ?? ""),
     ward: String(property.ward ?? ""),
-    assessmentYear: String(property.assessment_year ?? ""),
-    roadType: (property.road_type as "PMR" | "MR" | "OR") ?? "MR",
-    holdingCreationYear: String(property.holding_creation_year ?? ""),
+    assessmentYear: cleanYear(property.assessment_year),
+    roadType: cleanRoadType(property.road_type),
+    holdingCreationYear: cleanYear(property.holding_creation_year),
     solidWasteChargeType: String(property.solid_waste_charge_type ?? ""),
-    solidWastePaidTillYear: String(property.solid_waste_paid_till_year ?? ""),
+    solidWastePaidTillYear: cleanYear(property.solid_waste_paid_till_year),
     isBwg: Boolean(property.is_bwg),
     isSlum: Boolean(property.is_slum),
     floorChange: blankFloorChange(),
@@ -177,11 +210,11 @@ export function propertyFormFromExisting(property: Record<string, unknown>, floo
               key: `existing-${i}`,
               floorLabel: String(f.floor_label ?? ""),
               buildupSqft: String(f.buildup_sqft ?? ""),
-              constType: (f.const_type as "RCC" | "Asbestos" | "Other") ?? "RCC",
+              constType: cleanConstType(f.const_type),
               usageType: String(f.usage_type ?? ""),
-              occupancy: (f.occupancy as "self" | "rented") ?? "self",
-              yearBuilt: String(f.year_built ?? ""),
-              closingYear: String(f.closing_year ?? ""),
+              occupancy: cleanOccupancy(f.occupancy),
+              yearBuilt: cleanYear(f.year_built),
+              closingYear: cleanYear(f.closing_year),
             })),
           )
         : [makeBlankFloor(0)],

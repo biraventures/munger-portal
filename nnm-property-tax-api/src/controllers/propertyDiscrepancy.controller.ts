@@ -18,6 +18,7 @@ import {
 import { propertyDiscrepancyRepository } from "../repositories/propertyDiscrepancy.repository";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
+import { describeInputError } from "../utils/describeInputError";
 
 const holdingNoParamSchema = z.object({ holdingNo: holdingNoSchema });
 
@@ -53,7 +54,7 @@ export const postReportPropertyDiscrepancy = asyncHandler(async (req: Request, r
   const paramsParsed = holdingNoParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid holding number");
   const bodyParsed = reportDiscrepancySchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid input", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success) throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid input"), bodyParsed.error.flatten().fieldErrors);
   // Old (MUNG-MIG-) holdings opened from an old record: the Tax Surveyor, Tax Daroga and Commissioner may enter the
   // details too. Every other discrepancy report comes from a Tax Collector.
   const oldHolding = String(req.params.holdingNo ?? "").toUpperCase().startsWith("MUNG-MIG-");
@@ -143,7 +144,7 @@ export const postApproveDiscrepancyRequest = asyncHandler(async (req: Request, r
   const paramsParsed = idParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid discrepancy request id");
   const bodyParsed = approveBodySchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid request body", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success) throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid request body"), bodyParsed.error.flatten().fieldErrors);
 
   const result = await approveDiscrepancyAtCurrentStage(paramsParsed.data.id, req.admin!, bodyParsed.data.notes, bodyParsed.data.editedData);
   res.status(200).json({ request: result });
@@ -156,7 +157,7 @@ export const postRejectDiscrepancyRequest = asyncHandler(async (req: Request, re
   const paramsParsed = idParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid discrepancy request id");
   const bodyParsed = rejectBodySchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid request body", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success) throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid request body"), bodyParsed.error.flatten().fieldErrors);
 
   const result = await rejectDiscrepancyAtCurrentStage(paramsParsed.data.id, req.admin!, bodyParsed.data.notes);
   res.status(200).json({ request: result });
@@ -169,7 +170,7 @@ export const postRevertDiscrepancyRequest = asyncHandler(async (req: Request, re
   const paramsParsed = idParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid discrepancy request id");
   const bodyParsed = revertBodySchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid request body", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success) throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid request body"), bodyParsed.error.flatten().fieldErrors);
 
   const result = await revertDiscrepancyToCollector(paramsParsed.data.id, req.admin!, bodyParsed.data.comment);
   res.status(200).json({ request: result });
@@ -186,7 +187,7 @@ export const postResubmitDiscrepancyRequest = asyncHandler(async (req: Request, 
   const paramsParsed = idParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid discrepancy request id");
   const bodyParsed = resubmitSchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid input", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success) throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid input"), bodyParsed.error.flatten().fieldErrors);
   // A Tax Collector resubmits his reports; an old (MUNG-MIG-) holding's details are corrected by whoever entered them.
   if (!req.admin) throw new ApiError(401, "Please log in again.");
   if (req.admin.role !== "tax_collector") {

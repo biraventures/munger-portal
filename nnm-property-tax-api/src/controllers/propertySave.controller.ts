@@ -5,6 +5,7 @@ import { savePropertyByHoldingNo } from "../services/propertySave.service";
 import { resubmitCorrectedChangeRequest } from "../services/changeRequest.service";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
+import { describeInputError } from "../utils/describeInputError";
 import { TAX_EXEMPTION_CATEGORIES } from "../utils/taxExemption";
 
 /** Holding tax exemption (migration 118). When isExempt, every order detail and the uploaded order copy are required. */
@@ -154,7 +155,7 @@ export const saveProperty = asyncHandler(async (req: Request, res: Response) => 
 
   const bodyParsed = propertySaveSchema.safeParse(req.body);
   if (!bodyParsed.success) {
-    throw ApiError.badRequest("Invalid property data", bodyParsed.error.flatten().fieldErrors);
+    throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid property data"), bodyParsed.error.flatten().fieldErrors);
   }
 
   // requireOperatorOrAdmin (run before this handler) guarantees either
@@ -187,7 +188,8 @@ export const postResubmitChangeRequest = asyncHandler(async (req: Request, res: 
   const paramsParsed = idParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid change request id");
   const bodyParsed = propertySaveSchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid property data", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success)
+    throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid property data"), bodyParsed.error.flatten().fieldErrors);
   if (!bodyParsed.data.changeReference) throw ApiError.badRequest("A change reference is required.");
 
   const result = await resubmitCorrectedChangeRequest(paramsParsed.data.id, bodyParsed.data, bodyParsed.data.changeReference);

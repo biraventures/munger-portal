@@ -65,7 +65,8 @@ export default function InitiateSurveyPage() {
       setTaxPaidTillYear((result.property.tax_paid_till_year as string | null) ?? null);
       const loaded = propertyFormFromExisting(result.property, result.floors ?? []);
       setForm(loaded);
-      setOriginalFloors(loaded.floors);
+      // Only floors actually on record (a holding with none gets a blank row to fill - a new floor, not a removed one).
+      setOriginalFloors((result.floors ?? []).length > 0 ? loaded.floors : []);
       setPremisesPhoto(null);
       setFound(true);
     } catch (err) {

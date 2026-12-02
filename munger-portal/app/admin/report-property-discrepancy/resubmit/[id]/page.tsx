@@ -74,7 +74,7 @@ export default function ResubmitDiscrepancyPage() {
           .then((r) => {
             if (!r.property) return;
             const recorded = propertyFormFromExisting(r.property, r.floors ?? []);
-            setOriginalFloors(recorded.floors);
+            setOriginalFloors((r.floors ?? []).length > 0 ? recorded.floors : []);
             setOriginalForm(recorded);
           })
           .catch(() => undefined);

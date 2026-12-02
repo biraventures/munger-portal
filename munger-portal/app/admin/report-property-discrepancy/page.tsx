@@ -86,7 +86,9 @@ function ReportPropertyDiscrepancyContent() {
       setOwnerOnRecord(String(result.property.owner_name ?? ""));
       const loaded = propertyFormFromExisting(result.property, result.floors ?? []);
       setForm(loaded);
-      setOriginalFloors(loaded.floors);
+      // Only floors actually on record (a holding with none - e.g. flagged for resurvey - gets a blank row to fill, which
+      // is a new floor, not a recorded one to be "removed").
+      setOriginalFloors((result.floors ?? []).length > 0 ? loaded.floors : []);
       setOriginalForm(loaded);
       setFound(true);
     } catch (err) {
