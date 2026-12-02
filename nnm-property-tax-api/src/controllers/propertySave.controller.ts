@@ -5,6 +5,7 @@ import { savePropertyByHoldingNo } from "../services/propertySave.service";
 import { resubmitCorrectedChangeRequest } from "../services/changeRequest.service";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
+import { propertyRepository } from "../repositories/property.repository";
 import { describeInputError } from "../utils/describeInputError";
 import { TAX_EXEMPTION_CATEGORIES } from "../utils/taxExemption";
 
@@ -168,6 +169,13 @@ export const saveProperty = asyncHandler(async (req: Request, res: Response) => 
     requesterDisplayName = req.operator.displayName;
   } else if (req.admin && req.admin.role === "tax_surveyor") {
     requesterDisplayName = req.admin.displayName;
+    // A survey keeps the year tax was paid till as on record; it may state one only where the record has none.
+    if (bodyParsed.data.taxPaidTillYear != null) {
+      const recorded = await propertyRepository.findByHoldingNo(paramsParsed.data.holdingNo);
+      if (recorded?.tax_paid_till_year) delete bodyParsed.data.taxPaidTillYear;
+      else if (!/^\d{4}-\d{4}$/.test(bodyParsed.data.taxPaidTillYear))
+        throw ApiError.badRequest("Tax paid till: choose the year from the list.");
+    }
   } else {
     throw new ApiError(403, "Only an operator or a Tax Surveyor can save property details.");
   }

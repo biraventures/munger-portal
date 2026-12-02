@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Camera, CheckCircle2, CreditCard, FileText, Loader2, MapPin, MapPinOff, UserRound } from "lucide-react";
 import type { DiscrepancyPhotoNeeds } from "@/lib/discrepancy-photo-rules";
 import type { AdminPropertyFormState } from "@/components/admin/property-details-form";
-import { FinancialYearSelect } from "@/components/operator/financial-year-select";
 import { getCurrentGpsPosition } from "@/lib/geolocation";
 import { prepareDocumentFile, shrinkPhotoFile } from "@/lib/upload-limits";
 
@@ -138,8 +137,8 @@ export function DiscrepancyCaptureSection({
       {of ? (
         <p className="mb-4 text-sm text-slate-500">
           Attach the owner&apos;s Aadhaar card and the old tax receipt - or tick that the owner refused to give them. With the receipt,
-          choose the year tax was paid till as on it; without it, that year stays as it is. Photo of the site is required when the area,
-          floor area or solid waste user type changes; the holding owner&apos;s photo when the owner&apos;s name changes.
+          choose &quot;Tax paid till&quot; above as on it; without it, that year stays as it is. Photo of the site is required when the
+          area, floor area or solid waste user type changes; the holding owner&apos;s photo when the owner&apos;s name changes.
         </p>
       ) : (
         <p className="mb-4 text-sm text-slate-500">
@@ -223,7 +222,7 @@ export function DiscrepancyCaptureSection({
                   className="mt-0.5 h-4 w-4"
                   checked={of.receiptRefused}
                   onChange={(e) => {
-                    setOf({ receiptRefused: e.target.checked, taxPaidTillYear: e.target.checked ? "" : of.taxPaidTillYear });
+                    setOf({ receiptRefused: e.target.checked });
                     if (e.target.checked) onChange({ ...state, previousReceiptFile: null });
                   }}
                 />
@@ -233,19 +232,9 @@ export function DiscrepancyCaptureSection({
                 </span>
               </label>
               {!of.receiptRefused && hasReceipt && (
-                <label className="mt-2 block text-sm">
-                  <span className="mb-1 block text-xs font-semibold text-slate-600">
-                    Tax paid till (as on the receipt) <span className="text-red-500">*</span>
-                  </span>
-                  <FinancialYearSelect
-                    value={of.taxPaidTillYear}
-                    onChange={(v) => setOf({ taxPaidTillYear: v })}
-                    startYear={1990}
-                    endYear={new Date().getFullYear()}
-                    allowBlank
-                    blankLabel="Choose the year"
-                  />
-                </label>
+                <p className="mt-2 text-xs font-semibold text-amber-800">
+                  Choose &quot;Tax paid till&quot; above, as shown on this receipt.
+                </p>
               )}
             </>
           )}

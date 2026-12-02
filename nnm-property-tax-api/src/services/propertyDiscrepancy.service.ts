@@ -105,11 +105,21 @@ async function assertOldHoldingOpenForEntry(holdingNo: string): Promise<void> {
 }
 
 /**
- * The year tax was paid till changes only through an old holding survey that has the old receipt (the surveyor states
- * the year from it). Any other report - or a survey where the owner refused the receipt - leaves it as it is.
+ * The year tax was paid till as on record stands. A report may set it only where the record has none, or on an old
+ * holding survey with the old receipt (the surveyor states the year from it); otherwise it is left as it is.
  */
-function keepPaidTillWithoutReceipt(proposedData: PropertySaveInput, oldHolding: boolean): void {
-  if (!oldHolding || proposedData.receiptRefused) delete proposedData.taxPaidTillYear;
+function keepPaidTillWithoutReceipt(
+  proposedData: PropertySaveInput,
+  oldHolding: boolean,
+  hasReceipt: boolean,
+  recordedPaidTill: string | null | undefined,
+): void {
+  const fromReceipt = oldHolding && hasReceipt && !proposedData.receiptRefused;
+  const recordEmpty = !String(recordedPaidTill ?? "").trim();
+  if (!fromReceipt && !recordEmpty) delete proposedData.taxPaidTillYear;
+  if (proposedData.taxPaidTillYear != null && !/^\d{4}-\d{4}$/.test(String(proposedData.taxPaidTillYear))) {
+    throw ApiError.badRequest("Tax paid till: choose the year from the list.");
+  }
 }
 
 export async function reportPropertyDiscrepancy(
@@ -145,7 +155,7 @@ export async function reportPropertyDiscrepancy(
     oldHolding,
   );
   if (missing) throw ApiError.badRequest(missing);
-  keepPaidTillWithoutReceipt(proposedData, oldHolding);
+  keepPaidTillWithoutReceipt(proposedData, oldHolding, !!photos.previousReceiptPhotoBase64Data, property.tax_paid_till_year as string | null);
 
   const savedPhotos = await saveAllDiscrepancyPhotos(holdingNo, photos);
 
@@ -431,7 +441,15 @@ export async function resubmitDiscrepancyAfterRevert(
       if (missing) throw ApiError.badRequest(missing);
     }
   }
-  keepPaidTillWithoutReceipt(proposedData, request.holding_no.startsWith(MIGRATED_HOLDING_NO_PREFIX));
+  {
+    const current = await propertyRepository.findByHoldingNo(request.holding_no);
+    keepPaidTillWithoutReceipt(
+      proposedData,
+      request.holding_no.startsWith(MIGRATED_HOLDING_NO_PREFIX),
+      !!photos.previousReceiptPhotoBase64Data || !!request.previous_receipt_photo_path,
+      (current?.tax_paid_till_year as string | null) ?? null,
+    );
+  }
 
   // A photo not re-attached on resubmission keeps whatever was on file from the original submission.
   const savedPhotos = await saveAllDiscrepancyPhotos(request.holding_no, photos);

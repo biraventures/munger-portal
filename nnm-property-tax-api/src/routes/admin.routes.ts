@@ -32,6 +32,17 @@ import {
 } from "../controllers/surveyorAssignment.controller";
 import { Router } from "express";
 import {
+  deleteDraftHandler,
+  deleteDraftPhotoHandler,
+  getDraftPhotoHandler,
+  getMyDrafts,
+  getOneDraft,
+  postDraftForwarded,
+  postStartDraft,
+  putDraftForm,
+  putDraftPhoto,
+} from "../controllers/surveyDraft.controller";
+import {
   getAdminGalleryPhoto,
   getAdminWebsiteContent,
   postGalleryPhoto,
@@ -678,6 +689,18 @@ adminRouter.post("/surveyor-work/:type/:id/assign", requireAdminRole("tax_daroga
 // Municipal Commissioner: which wards each Tax Surveyor covers (work in those wards is assigned to them automatically).
 adminRouter.post("/tax-surveyors/:username/wards", requireAdminRole("commissioner"), setSurveyorWardsHandler);
 // ... and the wards each MIG Surveyor (old holdings only) works in - several MIG Surveyors may share a ward.
+// Surveys saved as they go (field officers who survey holdings); each officer sees only their own.
+const requireSurveyor = requireAdminRole("tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner");
+adminRouter.get("/survey-drafts", requireSurveyor, getMyDrafts);
+adminRouter.post("/survey-drafts", requireSurveyor, postStartDraft);
+adminRouter.get("/survey-drafts/:id", requireSurveyor, getOneDraft);
+adminRouter.put("/survey-drafts/:id", requireSurveyor, putDraftForm);
+adminRouter.put("/survey-drafts/:id/photos/:slot", requireSurveyor, putDraftPhoto);
+adminRouter.get("/survey-drafts/:id/photos/:slot", requireSurveyor, getDraftPhotoHandler);
+adminRouter.delete("/survey-drafts/:id/photos/:slot", requireSurveyor, deleteDraftPhotoHandler);
+adminRouter.post("/survey-drafts/:id/forwarded", requireSurveyor, postDraftForwarded);
+adminRouter.delete("/survey-drafts/:id", requireSurveyor, deleteDraftHandler);
+
 // Home page: dignitaries' photos, the event photo gallery and links to other government websites - Commissioner only.
 const requireCommissioner = requireAdminRole("commissioner");
 adminRouter.get("/website-content", requireCommissioner, getAdminWebsiteContent);
