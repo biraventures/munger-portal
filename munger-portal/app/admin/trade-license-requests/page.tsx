@@ -102,6 +102,7 @@ export default function TradeLicenseRequestsPage() {
                 <div>
                   <p className="font-mono text-sm font-semibold text-slate-900">
                     {a.application_number} — {a.applicant_name}
+                    {a.license_number && <span className="ml-2 rounded bg-green-50 px-1.5 py-0.5 text-xs text-green-800">Licence {a.license_number}</span>}
                   </p>
                   <p className="text-xs text-slate-500">
                     {a.entity_name} — {a.application_type} — requested by {a.requested_by} on{" "}

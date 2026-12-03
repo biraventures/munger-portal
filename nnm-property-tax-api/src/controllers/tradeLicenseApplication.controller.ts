@@ -123,7 +123,7 @@ export const getTradeLicenseApplicationById = asyncHandler(async (req: Request, 
   res.status(200).json(agency ? { ...maskIds(detail), documents: [] } : detail);
 });
 
-const decisionBodySchema = z.object({ notes: z.string().optional() });
+const decisionBodySchema = z.object({ notes: z.string().optional(), annualTurnoverBracket: z.enum(["upto_10L", "above_10L"]).nullish() });
 
 /** POST /api/v1/admin/trade-license-applications/:id/approve */
 export const postApproveTradeLicenseApplication = asyncHandler(async (req: Request, res: Response) => {
@@ -132,7 +132,7 @@ export const postApproveTradeLicenseApplication = asyncHandler(async (req: Reque
   const bodyParsed = decisionBodySchema.safeParse(req.body);
   if (!bodyParsed.success) throw ApiError.badRequest("Invalid input");
 
-  const updated = await approveTradeLicenseApplication(paramsParsed.data.id, req.admin!, bodyParsed.data.notes);
+  const updated = await approveTradeLicenseApplication(paramsParsed.data.id, req.admin!, bodyParsed.data.notes, bodyParsed.data.annualTurnoverBracket);
   res.status(200).json({ application: updated });
 });
 

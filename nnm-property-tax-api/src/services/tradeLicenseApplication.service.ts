@@ -150,6 +150,7 @@ export async function approveTradeLicenseApplication(
   id: number,
   admin: AdminTokenPayload,
   notes: string | undefined,
+  turnoverBracket?: "upto_10L" | "above_10L" | null,
 ): Promise<TradeLicenseApplicationRow> {
   const application = await tradeLicenseApplicationRepository.findById(id);
   if (!application) throw ApiError.notFound("Application not found");
@@ -158,6 +159,16 @@ export async function approveTradeLicenseApplication(
   }
   if (admin.role !== application.current_stage) {
     throw new ApiError(403, `This application is currently with ${application.current_stage.replace(/_/g, " ")} — it isn't at your stage.`);
+  }
+  // The annual turnover decides the licence number series (TLA up to Rs 10 lakh, TLB above); a reviewer sets it when the
+  // applicant left it blank, and the licence cannot be issued without it.
+  if (turnoverBracket && turnoverBracket !== application.annual_turnover_bracket) {
+    await tradeLicenseApplicationRepository.setTurnoverBracket(id, turnoverBracket);
+    application.annual_turnover_bracket = turnoverBracket;
+  }
+  const isFinal = application.current_stage === TRADE_LICENSE_APPROVAL_STAGE_ORDER[TRADE_LICENSE_APPROVAL_STAGE_ORDER.length - 1];
+  if (isFinal && !application.annual_turnover_bracket) {
+    throw ApiError.badRequest("Choose the annual turnover (up to / above Rs 10 lakh) - it decides the licence number (TLA / TLB).");
   }
 
   await tradeLicenseApplicationRepository.recordApprovalLogEntry(
@@ -181,7 +192,14 @@ export async function approveTradeLicenseApplication(
     return advanced;
   }
 
-  const finalized = await tradeLicenseApplicationRepository.finalize(id, application.current_stage as AdminRole, "approved");
+  const prefix = application.annual_turnover_bracket === "above_10L" ? "TLB" : "TLA";
+  // A renewal of a licence issued here keeps its number, while the turnover category is the same.
+  let reuse: string | null = null;
+  if (application.application_type === "renewal" && application.renewed_from_application_id) {
+    const prior = await tradeLicenseApplicationRepository.findById(application.renewed_from_application_id);
+    if (prior?.license_number?.startsWith(prefix)) reuse = prior.license_number;
+  }
+  const finalized = await tradeLicenseApplicationRepository.finalizeWithLicenseNumber(id, application.current_stage as AdminRole, { prefix, reuse });
   if (!finalized) {
     throw ApiError.badRequest("This application was already finalized by someone else.");
   }

@@ -243,6 +243,8 @@ export interface TradeLicenseApplicationDetail {
     nnm_shop_no: string | null;
     license_issued_on: string | null;
     license_valid_till: string | null;
+    /** TLA_____ (turnover up to Rs 10 lakh) / TLB_____ (above), given at final approval. */
+    license_number?: string | null;
   };
   documents?: TradeLicenseDocument[];
   checklist: {
