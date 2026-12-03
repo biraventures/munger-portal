@@ -87,7 +87,9 @@ export const getFineHandler = asyncHandler(async (req: Request, res: Response) =
 
 const newEncSchema = z.object({
   kind: z.string(), ward: z.string().nullish(), locationText: z.string(), description: z.string(),
-  latitude: z.coerce.number(), longitude: z.coerce.number(), encroacherName: z.string(), encroacherPhone: z.string(),
+  // GPS is optional for encroachment.
+  latitude: z.union([z.number(), z.string()]).nullish(), longitude: z.union([z.number(), z.string()]).nullish(),
+  encroacherName: z.string(), encroacherPhone: z.string(),
   encroacherAddress: z.string().nullish(), photoMediaId: mediaId.nullish(),
 });
 const fineSchema = z.object({ amount: z.coerce.number(), legalBasis: z.string(), reason: z.string(), email: z.string().nullish() });

@@ -188,11 +188,10 @@ function NewCase({ defaultKind, onDone }: { defaultKind: "temporary" | "permanen
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!gps) { setError("Capture the GPS location of the encroachment."); return; }
     setBusy(true);
     setError(null);
     try {
-      await call("POST", "/encroachment/cases", { kind, ...f, ward: f.ward || null, encroacherAddress: f.encroacherAddress || null, latitude: gps.lat, longitude: gps.lng, photoMediaId: photo });
+      await call("POST", "/encroachment/cases", { kind, ...f, ward: f.ward || null, encroacherAddress: f.encroacherAddress || null, latitude: gps?.lat ?? null, longitude: gps?.lng ?? null, photoMediaId: photo });
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save.");
@@ -217,7 +216,8 @@ function NewCase({ defaultKind, onDone }: { defaultKind: "temporary" | "permanen
         <div><label className={labelClass}>Ward</label><select value={f.ward} onChange={set("ward")} className={inputClass}><option value="">Select ward...</option>{WARDS.map((w) => <option key={w} value={w}>Ward {w}</option>)}</select></div>
         <div><label className={labelClass}>Location / landmark</label><input required value={f.locationText} onChange={set("locationText")} className={inputClass} /></div>
         <div className="sm:col-span-2"><label className={labelClass}>What is encroached</label><textarea required rows={2} value={f.description} onChange={set("description")} className={inputClass} /></div>
-        <div className="sm:col-span-2"><GpsField lat={gps?.lat ?? null} lng={gps?.lng ?? null} onChange={(lat, lng) => setGps({ lat, lng })} /></div>
+        <div className="sm:col-span-2"><GpsField lat={gps?.lat ?? null} lng={gps?.lng ?? null} onChange={(lat, lng) => setGps({ lat, lng })} />
+          <p className="mt-1 text-xs text-slate-500">GPS location is optional.</p></div>
         <div className="sm:col-span-2"><MediaUpload label="Photo of the encroachment" module="encroachment" purpose="encroachment_photo" accept="image/*" lat={gps?.lat} lng={gps?.lng} onUploaded={(m) => setPhoto(m ? m.id : null)} /></div>
         <div className="sm:col-span-2"><button disabled={busy} className={primaryBtn}>{busy ? "Saving..." : "Register case"}</button><ErrorLine message={error} /></div>
       </form>

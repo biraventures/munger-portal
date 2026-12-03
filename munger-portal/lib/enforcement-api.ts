@@ -83,13 +83,13 @@ export interface EncroachmentCaseSummary {
 }
 export interface Fine {
   id: string; fine_no: string; module: Module; payer_name: string; payer_phone: string; payer_email: string | null;
-  violation_type: string; latitude: string; longitude: string; amount: string; legal_basis: string; reason: string;
+  violation_type: string; latitude: string | null; longitude: string | null; amount: string; legal_basis: string; reason: string;
   imposed_by_name: string; imposed_at: string; status: "unpaid" | "paid"; payment_mode: string | null; pos_txn_ref: string | null; paid_at: string | null;
 }
 export interface EncroachmentDetail {
   case: {
     id: string; case_no: string; kind: "temporary" | "permanent"; status: string; ward: string | null; location_text: string; description: string;
-    latitude: string; longitude: string; encroacher_name: string; encroacher_phone: string; encroacher_address: string | null;
+    latitude: string | null; longitude: string | null; encroacher_name: string; encroacher_phone: string; encroacher_address: string | null;
     created_by_name: string; created_at: string; removed_at: string | null; removal_remarks: string | null; photo_link: string | null; removal_link: string | null;
   };
   notices: {

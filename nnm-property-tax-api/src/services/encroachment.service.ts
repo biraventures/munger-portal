@@ -3,7 +3,7 @@ import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import type { AttendanceTokenPayload } from "../types/attendance.types";
 import {
-  ENCROACHMENT_OFFICER, WARD_NO, wardNo, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
+  ENCROACHMENT_OFFICER, WARD_NO, wardNo, checkFineInput, optionalGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
   type FineInput,
 } from "./enforcementCommon.service";
 import { PERMANENT_NOTICE_DAYS, encroachmentNoticeText } from "./enforcementNotice.service";
@@ -18,7 +18,7 @@ async function logEvent(client: PoolClient, caseId: number | string, action: str
 
 interface CaseRow {
   id: string; case_no: string; kind: "temporary" | "permanent"; status: string; created_by: string;
-  ward: string | null; encroacher_name: string; encroacher_phone: string; latitude: string; longitude: string;
+  ward: string | null; encroacher_name: string; encroacher_phone: string; latitude: string | null; longitude: string | null;
   removed_at: Date | null;
 }
 
@@ -32,7 +32,7 @@ async function lockCase(client: PoolClient, id: number, actor: AttendanceTokenPa
 
 export interface NewCaseInput {
   kind: string; ward?: string | null; locationText: string; description: string;
-  latitude: number; longitude: number; encroacherName: string; encroacherPhone: string;
+  latitude?: number | string | null; longitude?: number | string | null; encroacherName: string; encroacherPhone: string;
   encroacherAddress?: string | null; photoMediaId?: number | null;
 }
 
@@ -41,7 +41,8 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
   const name = (input.encroacherName ?? "").trim();
   if (name.length < 2) throw ApiError.badRequest("Enter the name of the encroacher.");
   const phone = cleanPhone(input.encroacherPhone ?? "");
-  const gps = checkGps(input.latitude, input.longitude);
+  // GPS is optional for encroachment (kept when captured).
+  const gps = optionalGps(input.latitude, input.longitude);
   const location = (input.locationText ?? "").trim();
   const description = (input.description ?? "").trim();
   if (location.length < 3) throw ApiError.badRequest("Describe the location of the encroachment.");
@@ -56,7 +57,7 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
       `INSERT INTO encroachment_cases (case_no, kind, status, ward, location_text, description, latitude, longitude,
          encroacher_name, encroacher_phone, encroacher_address, photo_media_id, created_by, created_by_name)
        VALUES ($1,$2,'registered',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-      [caseNo, input.kind, input.ward?.trim() || null, location, description, gps.lat, gps.lng, name, phone,
+      [caseNo, input.kind, input.ward?.trim() || null, location, description, gps?.lat ?? null, gps?.lng ?? null, name, phone,
        input.encroacherAddress?.trim() || null, photoId, actor.username, actor.displayName]);
     await logEvent(client, rows[0]!.id, "registered", `${input.kind === "temporary" ? "Temporary" : "Permanent"} encroachment marked at ${location}`, actor);
     // The notice is generated straight away, in the name of the City Manager, for printing (enforcementNotice.service).

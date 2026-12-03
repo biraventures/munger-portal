@@ -91,6 +91,13 @@ export function checkGps(lat: unknown, lng: unknown): { lat: number; lng: number
   return { lat: la, lng: ln };
 }
 
+/** A GPS location that may be left out (null when not captured); one that is given must be a real location. */
+export function optionalGps(lat: unknown, lng: unknown): { lat: number; lng: number } | null {
+  const blank = (v: unknown) => v === null || v === undefined || v === "";
+  if (blank(lat) && blank(lng)) return null;
+  return checkGps(lat, lng);
+}
+
 // ------------------------------------------------------------------------- media
 
 const MEDIA_TYPES: Record<string, { kind: "photo" | "video" | "document"; ext: string; maxBytes: number }> = {

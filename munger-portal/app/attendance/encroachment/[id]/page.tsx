@@ -84,7 +84,7 @@ function Body({ d, officer, writer, reload }: { d: EncroachmentDetail; officer: 
           <div className="col-span-2"><dt className="text-xs text-slate-500">Location</dt><dd>{c.location_text}{c.ward ? `, ${c.ward}` : ""}</dd></div>
           <div className="col-span-2"><dt className="text-xs text-slate-500">Encroachment</dt><dd>{c.description}</dd></div>
           <div className="col-span-2"><dt className="text-xs text-slate-500">GPS</dt>
-            <dd><a className="text-nnm-blue underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${c.latitude},${c.longitude}`}>{Number(c.latitude).toFixed(6)}, {Number(c.longitude).toFixed(6)}</a></dd></div>
+            <dd>{c.latitude != null && c.longitude != null ? <a className="text-nnm-blue underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${c.latitude},${c.longitude}`}>{Number(c.latitude).toFixed(6)}, {Number(c.longitude).toFixed(6)}</a> : <span className="text-slate-400">Not captured</span>}</dd></div>
         </dl>
         <div className="mt-3 flex flex-wrap gap-3">
           <MediaView link={c.photo_link} kind="photo" label="Encroachment photo" />
