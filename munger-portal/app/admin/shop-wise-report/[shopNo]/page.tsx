@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AlertCircle, CheckCircle2, Flag, Loader2, Store } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
+import { ShopAgreementDocumentView } from "@/components/admin/shop-agreement-document-view";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS } from "@/lib/admin-auth";
 import { fetchShopReport, createShopFlag, type ShopReport } from "@/lib/admin-shop-api";
@@ -128,6 +129,8 @@ export default function ShopWiseReportDetailPage() {
                 <div><dt className="text-xs text-slate-400">Last Modified</dt><dd>{report.shop.last_modified_by ? `${report.shop.last_modified_by} - ${fmtDate(report.shop.last_modified_date)}` : "-"}</dd></div>
               </dl>
             </section>
+
+            <ShopAgreementDocumentView shopNo={report.shop.shop_no} />
 
             {/* Agreement history */}
             <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">

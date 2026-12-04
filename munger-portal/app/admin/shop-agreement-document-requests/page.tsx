@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PdfViewerDialog } from "@/components/pdf-viewer-dialog";
 import { AlertCircle, CheckCircle2, FileText, XCircle } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
@@ -19,6 +20,7 @@ export default function ShopAgreementDocumentRequestsPage() {
   const [requests, setRequests] = useState<ShopAgreementDocumentRequestSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewingId, setViewingId] = useState<number | null>(null);
+  const [viewer, setViewer] = useState<{ url: string; title: string } | null>(null);
   const [actingId, setActingId] = useState<number | null>(null);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -39,7 +41,7 @@ export default function ShopAgreementDocumentRequestsPage() {
     setViewingId(id);
     try {
       const url = await fetchShopAgreementDocumentRequestBlobUrl(id);
-      window.open(url, "_blank", "noopener,noreferrer");
+      setViewer({ url, title: requests?.find((r) => r.id === id)?.file_name || "Agreement document" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open this document.");
     } finally {
@@ -196,6 +198,16 @@ export default function ShopAgreementDocumentRequestsPage() {
           </div>
         )}
       </main>
+      {viewer && (
+        <PdfViewerDialog
+          url={viewer.url}
+          title={viewer.title}
+          onClose={() => {
+            URL.revokeObjectURL(viewer.url);
+            setViewer(null);
+          }}
+        />
+      )}
     </div>
   );
 }

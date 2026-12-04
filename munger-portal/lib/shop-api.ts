@@ -624,6 +624,13 @@ export async function uploadShopAgreementDocument(shopNo: string, file: File): P
  * navigation. Caller is responsible for revoking the returned URL
  * (URL.revokeObjectURL) once done with it, to avoid leaking memory.
  */
+/** The agreement PDF still awaiting approval. */
+export async function fetchShopAgreementPendingBlobUrl(shopNo: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-document/pending-request/file`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the uploaded document.");
+  return URL.createObjectURL(await res.blob());
+}
+
 export async function fetchShopAgreementDocumentBlobUrl(shopNo: string): Promise<string> {
   const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-document/file`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Could not load the agreement document.");

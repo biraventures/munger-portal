@@ -1,5 +1,6 @@
 "use client";
 
+import { PdfViewerDialog } from "@/components/pdf-viewer-dialog";
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Clock, FileText, Loader2, Upload, XCircle } from "lucide-react";
 import {
@@ -7,6 +8,7 @@ import {
   fetchShopAgreementDocumentPendingRequest,
   uploadShopAgreementDocument,
   fetchShopAgreementDocumentBlobUrl,
+  fetchShopAgreementPendingBlobUrl,
   type ShopAgreementDocumentMeta,
   type ShopAgreementDocumentRequest,
 } from "@/lib/shop-api";
@@ -29,6 +31,7 @@ export function ShopAgreementDocumentPanel({ shopNo }: { shopNo: string }) {
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const [viewer, setViewer] = useState<{ url: string; title: string } | null>(null);
 
   function load() {
     fetchShopAgreementDocumentMeta(shopNo)
@@ -65,12 +68,12 @@ export function ShopAgreementDocumentPanel({ shopNo }: { shopNo: string }) {
     }
   }
 
-  async function handleView() {
+  async function handleView(which: "approved" | "pending" = "approved") {
     setError(null);
     setViewing(true);
     try {
-      const url = await fetchShopAgreementDocumentBlobUrl(shopNo);
-      window.open(url, "_blank", "noopener,noreferrer");
+      const url = which === "pending" ? await fetchShopAgreementPendingBlobUrl(shopNo) : await fetchShopAgreementDocumentBlobUrl(shopNo);
+      setViewer({ url, title: (which === "pending" ? pending?.file_name : meta?.file_name) || "Agreement document" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open the document.");
     } finally {
@@ -103,6 +106,9 @@ export function ShopAgreementDocumentPanel({ shopNo }: { shopNo: string }) {
               <Clock className="h-4 w-4 shrink-0" />
               {pending.is_change ? "A change to" : "The uploaded"} agreement document (&quot;{pending.file_name}&quot;) is awaiting approval - currently with{" "}
               {ADMIN_ROLE_LABELS[pending.current_stage]}.
+              <button type="button" onClick={() => handleView("pending")} className="ml-auto shrink-0 rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100">
+                View uploaded file
+              </button>
             </div>
           )}
           {pending && pending.status === "rejected" && (
@@ -120,7 +126,7 @@ export function ShopAgreementDocumentPanel({ shopNo }: { shopNo: string }) {
           <div className="flex flex-wrap items-center gap-3">
             {meta && (
               <button
-                onClick={handleView}
+                onClick={() => handleView("approved")}
                 disabled={viewing}
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
               >
@@ -149,6 +155,16 @@ export function ShopAgreementDocumentPanel({ shopNo }: { shopNo: string }) {
             </p>
           )}
         </>
+      )}
+      {viewer && (
+        <PdfViewerDialog
+          url={viewer.url}
+          title={viewer.title}
+          onClose={() => {
+            URL.revokeObjectURL(viewer.url);
+            setViewer(null);
+          }}
+        />
       )}
     </div>
   );

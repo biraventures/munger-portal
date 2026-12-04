@@ -921,3 +921,43 @@ export async function resolveShopFlag(id: number, resolutionNotes: string): Prom
   const data: { flag: ShopFlag } = await res.json();
   return data.flag;
 }
+
+// ---------------------------------------------------------------------------
+// A shop's agreement document (the signed PDF), seen from an admin login.
+// ---------------------------------------------------------------------------
+
+export interface AdminShopAgreementDocumentMeta {
+  file_name: string;
+  uploaded_by: string;
+  uploaded_at: string;
+}
+
+export interface AdminShopAgreementPendingRequest {
+  file_name: string;
+  status: string;
+  current_stage: AdminRole;
+  uploaded_by?: string;
+  uploaded_at?: string;
+}
+
+export async function fetchAdminShopAgreementDocument(
+  shopNo: string,
+): Promise<{ document: AdminShopAgreementDocumentMeta | null; pending: AdminShopAgreementPendingRequest | null }> {
+  const sn = encodeURIComponent(shopNo);
+  const [a, b] = await Promise.all([
+    fetch(`${API_BASE_URL}/shops/${sn}/agreement-document`, { headers: authHeaders() }),
+    fetch(`${API_BASE_URL}/shops/${sn}/agreement-document/pending-request`, { headers: authHeaders() }),
+  ]);
+  if (!a.ok) throw new Error("Could not check the agreement document.");
+  const doc: { document: AdminShopAgreementDocumentMeta | null } = await a.json();
+  const pend: { request: AdminShopAgreementPendingRequest | null } = b.ok ? await b.json() : { request: null };
+  return { document: doc.document, pending: pend.request };
+}
+
+/** The approved agreement PDF (`pending`: the one still in review), as an object URL. */
+export async function fetchAdminShopAgreementBlobUrl(shopNo: string, pending = false): Promise<string> {
+  const path = pending ? "agreement-document/pending-request/file" : "agreement-document/file";
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/${path}`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the agreement document.");
+  return URL.createObjectURL(await res.blob());
+}

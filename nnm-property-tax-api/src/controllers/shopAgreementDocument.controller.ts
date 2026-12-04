@@ -72,6 +72,19 @@ export const getShopAgreementDocumentPendingRequest = asyncHandler(async (req: R
   res.status(200).json({ request });
 });
 
+/** GET /api/v1/shops/:shopNo/agreement-document/pending-request/file - the PDF still in review (so the uploader and
+ *  officers can see what was uploaded before it is approved). */
+export const getShopAgreementDocumentPendingFile = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = shopNoParamSchema.safeParse(req.params);
+  if (!parsed.success) throw ApiError.badRequest("Invalid shop number");
+  const meta = await shopAgreementDocumentRequestRepository.findPendingByShopNo(parsed.data.shopNo);
+  const request = meta ? await shopAgreementDocumentRequestRepository.findFullById(Number(meta.id)) : null;
+  if (!request) throw ApiError.notFound("No agreement document is awaiting approval for this shop.");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `inline; filename="${request.file_name.replace(/"/g, "")}"`);
+  res.status(200).send(request.file_data);
+});
+
 /** GET /api/v1/admin/shop-agreement-document-requests - the reviewer's queue: every pending request currently sitting at the calling admin's own stage. */
 export const listShopAgreementDocumentRequestsHandler = asyncHandler(async (req: Request, res: Response) => {
   const role = req.admin!.role;
