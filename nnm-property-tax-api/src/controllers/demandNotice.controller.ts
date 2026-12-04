@@ -36,9 +36,14 @@ export const postGenerateDemandNotice = asyncHandler(async (req: Request, res: R
   }
 
   const generatedBy = req.admin?.displayName ?? req.operator!.displayName;
-  const bodyParsed = z.object({ partYears: z.coerce.number().int().min(1).max(60).optional() }).safeParse(req.body ?? {});
+  const bodyParsed = z
+    .object({ partYears: z.coerce.number().int().min(1).max(60).optional(), withoutSolidWaste: z.boolean().optional() })
+    .safeParse(req.body ?? {});
   if (!bodyParsed.success) throw ApiError.badRequest("Invalid number of years for part payment");
-  const result = await generateDemandNotice(paramsParsed.data.holdingNo, generatedBy, bodyParsed.data.partYears);
+  // The solid waste user charge is optional: withoutSolidWaste leaves it out (it stays due for the next time).
+  const result = await generateDemandNotice(paramsParsed.data.holdingNo, generatedBy, bodyParsed.data.partYears, undefined, {
+    withoutSolidWaste: bodyParsed.data.withoutSolidWaste,
+  });
   res.status(200).json(result);
 });
 

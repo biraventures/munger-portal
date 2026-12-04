@@ -115,6 +115,8 @@ export default function OperatorPropertyTaxPage() {
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [notice, setNotice] = useState<DemandNoticeData | null>(null);
   const [generatingNotice, setGeneratingNotice] = useState(false);
+  // The solid waste user charge is optional (left out of the notice when unticked; it stays due).
+  const [includeSolidWaste, setIncludeSolidWaste] = useState(true);
   const [noticeError, setNoticeError] = useState<string | null>(null);
   const [justCreated, setJustCreated] = useState<string | null>(null);
   const [dispute, setDispute] = useState<{ remarks: string } | null>(null);
@@ -139,10 +141,11 @@ export default function OperatorPropertyTaxPage() {
   }
 
   async function handleGenerateNotice(holdingNo: string, partYears?: number) {
+    const withoutSolidWaste = !includeSolidWaste;
     setGeneratingNotice(true);
     setNoticeError(null);
     try {
-      const result = await generateDemandNotice(holdingNo, partYears);
+      const result = await generateDemandNotice(holdingNo, partYears, withoutSolidWaste);
       setNotice(result);
     } catch (err) {
       setNoticeError(
@@ -395,6 +398,24 @@ export default function OperatorPropertyTaxPage() {
                       ) : null}
                     </div>
                   </div>
+                )}
+
+                {!blocked && (
+                  <label className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4"
+                      checked={includeSolidWaste}
+                      onChange={(e) => setIncludeSolidWaste(e.target.checked)}
+                    />
+                    <span>
+                      <b>Include the solid waste user charge</b> in the demand notice (optional)
+                      <span className="block text-xs text-slate-500">
+                        If the owner does not pay it now, untick this: the user charge is left out and stays due as arrears - all unpaid
+                        years are charged the next time the user charge is paid.
+                      </span>
+                    </span>
+                  </label>
                 )}
 
                 <div className="flex flex-wrap gap-3">

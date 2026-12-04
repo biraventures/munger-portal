@@ -721,7 +721,9 @@ export async function submitPayment(
     // A full payment also collects the solid waste user charge for every unpaid year up to the assessment year (a
     // part payment is holding tax only), so the user-charge paid-till year moves up to that year. The previous value
     // is logged against the receipt so a cancellation can restore it.
-    if (!isPart && solidWasteYearsDue(property) > 0 && annualSolidWasteCharge(property) > 0) {
+    // Not when the owner chose not to pay the user charge with this notice - those years stay due for next time.
+    const solidWasteLeftOut = !!(notice.snapshot as { totals?: { solidWasteNotIncluded?: unknown } } | null)?.totals?.solidWasteNotIncluded;
+    if (!isPart && !solidWasteLeftOut && solidWasteYearsDue(property) > 0 && annualSolidWasteCharge(property) > 0) {
       await client.query(
         `INSERT INTO solid_waste_payment_log (receipt_no, holding_no, previous_paid_till_year, new_paid_till_year, amount) VALUES ($1,$2,$3,$4,$5)`,
         [receiptNo, holdingNo, property.solid_waste_paid_till_year ?? null, property.assessment_year, calculateSolidWasteCharge(property)],

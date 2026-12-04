@@ -87,6 +87,9 @@ export async function generateDemandNotice(
   partYears?: number,
   /** Formatted receipt no. of the part payment this notice follows - makes it the balance notice for the remaining years. */
   followsPartPaymentReceipt?: string,
+  /** The solid waste user charge is optional: when the owner does not pay it now, it is left out of this notice and
+   *  stays due (its paid-till year does not move), to be charged in full whenever the user charge is next paid. */
+  options?: { withoutSolidWaste?: boolean },
 ): Promise<DemandNoticeResult> {
   const stored = await propertyRepository.findByHoldingNo(holdingNo);
   if (!stored) {
@@ -108,8 +111,10 @@ export async function generateDemandNotice(
   assertNoMissingTaxYears(property, stages);
 
   const calc = calculateTax(property, floors);
-  const solidWasteCharge = calculateSolidWasteCharge(property);
+  const owedSolidWaste = calculateSolidWasteCharge(property);
   const solidWastePeriod = solidWastePendingPeriod(property);
+  const leaveOutSolidWaste = !!options?.withoutSolidWaste && owedSolidWaste > 0;
+  const solidWasteCharge = leaveOutSolidWaste ? 0 : owedSolidWaste;
   const arrears = summarizeArrears(property, stages);
 
   let part: PartPaymentOption | null = null;
@@ -138,16 +143,19 @@ export async function generateDemandNotice(
   // taxpayer would be asked to pay twice.
   const paidTillNum = parseYearStartOrNull(property.tax_paid_till_year);
   const currentCyclePaid = currentYearStartNum !== null && paidTillNum !== null && paidTillNum >= currentYearStartNum;
-  if (!part && currentCyclePaid && arrears.totalPending + arrears.penalty <= 0) {
+  // Holding tax all paid but the solid waste user charge still due (the owner left it out earlier): a notice for the
+  // user charge alone.
+  const solidWasteOnly = !part && currentCyclePaid && arrears.totalPending + arrears.penalty <= 0 && solidWasteCharge > 0;
+  if (!part && !solidWasteOnly && currentCyclePaid && arrears.totalPending + arrears.penalty <= 0) {
     throw ApiError.badRequest(
       `No pending demand. All dues of Holding No ${holdingNo} are cleared till ${property.tax_paid_till_year}. A demand notice cannot be generated.`,
     );
   }
 
-  const currentTotal = part ? 0 : timing.net;
+  const currentTotal = part || solidWasteOnly ? 0 : timing.net;
   const yearWiseArrears = part ? part.taxAmount : arrears.totalPending;
   const arrearsPenalty = part ? part.penaltyAmount : arrears.penalty;
-  const totalFineAmount = part ? 0 : timing.lateFee; // current year's OWN late fee only — arrears' penalty is separate, see header note
+  const totalFineAmount = part || solidWasteOnly ? 0 : timing.lateFee; // current year's OWN late fee only — arrears' penalty is separate, see header note
   const otherCharges = part
     ? 0
     : solidWasteCharge +
@@ -197,13 +205,13 @@ export async function generateDemandNotice(
   const arrearsPeriod = part ? { fromYear: part.fromYear, toYear: part.toYear, years: part.years } : pendingArrearsPeriod(property, stages);
 
   const totals: DemandNoticeTotals = {
-    currentTaxBase: part ? "0.00" : netCurrentBeforeTiming.toFixed(2),
+    currentTaxBase: part || solidWasteOnly ? "0.00" : netCurrentBeforeTiming.toFixed(2),
     // Plinth-area/rain-water rebate - already subtracted into
     // currentTaxBase above; surfaced separately too so the print
     // template can show it as its own line (see migration 089).
-    currentTaxAreaRebate: part ? "0.00" : calc.rebate,
-    currentTaxAreaRebateReason: part ? "" : calc.rebateReason,
-    currentTaxRebate: part ? "0.00" : timing.rebate.toFixed(2),
+    currentTaxAreaRebate: part || solidWasteOnly ? "0.00" : calc.rebate,
+    currentTaxAreaRebateReason: part || solidWasteOnly ? "" : calc.rebateReason,
+    currentTaxRebate: part || solidWasteOnly ? "0.00" : timing.rebate.toFixed(2),
     penalty: arrearsPenalty.toFixed(2),
     outstandingDemand: yearWiseArrears.toFixed(2),
     yearWiseArrears: yearWiseArrears.toFixed(2),
@@ -215,8 +223,12 @@ export async function generateDemandNotice(
     // The period of arrears being cleared and the current year (and whether it is cleared by THIS notice).
     ...(arrearsPeriod ? { arrearsPeriod } : {}),
     // The user charge is printed ONCE, as the total for the whole unpaid period (annual x years), with that period shown.
-    ...(!part && solidWastePeriod ? { solidWaste: { annual: annualSolidWasteCharge(property).toFixed(2), ...solidWastePeriod } } : {}),
-    ...(property.assessment_year ? { currentYear: { year: property.assessment_year, included: !part } } : {}),
+    ...(!part && solidWastePeriod && !leaveOutSolidWaste ? { solidWaste: { annual: annualSolidWasteCharge(property).toFixed(2), ...solidWastePeriod } } : {}),
+    ...(!part && leaveOutSolidWaste && solidWastePeriod
+      ? { solidWasteNotIncluded: { amount: owedSolidWaste.toFixed(2), annual: annualSolidWasteCharge(property).toFixed(2), ...solidWastePeriod } }
+      : {}),
+    ...(property.assessment_year ? { currentYear: { year: property.assessment_year, included: !part && !solidWasteOnly } } : {}),
+    ...(solidWasteOnly ? { solidWasteOnly: true } : {}),
     ...(followsPartPaymentReceipt ? { balanceAfterPartPaymentReceipt: followsPartPaymentReceipt } : {}),
   };
 
@@ -228,8 +240,8 @@ export async function generateDemandNotice(
     startOf(arrearsPeriod?.fromYear),
     startOf(arrearsPeriod?.toYear),
     !part && currentYearStartNum !== null && !currentCyclePaid ? currentYearStartNum : null,
-    !part ? startOf(solidWastePeriod?.fromYear) : null,
-    !part ? startOf(solidWastePeriod?.toYear) : null,
+    !part && !leaveOutSolidWaste ? startOf(solidWastePeriod?.fromYear) : null,
+    !part && !leaveOutSolidWaste ? startOf(solidWastePeriod?.toYear) : null,
   ].filter((y): y is number => y !== null);
   const fyLabel = (y: number) => `${y}-${y + 1}`;
   const demandFromYear = periodStarts.length ? fyLabel(Math.min(...periodStarts)) : property.assessment_year;
@@ -252,8 +264,8 @@ export async function generateDemandNotice(
     reminderNumber,
     previousUnsettledDemandNos,
     floorBreakdown,
-    areaRebate: part ? 0 : num(calc.rebate),
-    areaRebateReason: part ? "" : calc.rebateReason,
+    areaRebate: part || solidWasteOnly ? 0 : num(calc.rebate),
+    areaRebateReason: part || solidWasteOnly ? "" : calc.rebateReason,
     partPayment: !!part,
     paidThroughYear: part ? part.toYear : null,
     // Frozen full renderable payload (migration 092) - the exact same

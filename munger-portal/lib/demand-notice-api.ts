@@ -56,6 +56,8 @@ export interface DemandNoticeData {
     balanceAfterPartPaymentReceipt?: string;
     /** User charge printed once: annual amount and the unpaid period it covers. */
     solidWaste?: { annual: string; fromYear: string; toYear: string; years: number };
+    /** The owner chose not to pay the user charge now: amount and period left out (still due). */
+    solidWasteNotIncluded?: { amount: string; annual: string; fromYear: string; toYear: string; years: number };
   };
 }
 
@@ -75,15 +77,16 @@ export interface DemandNoticeReprintData extends DemandNoticeData {
   cancelledReason: string | null;
 }
 
-/** partYears: make it a part-payment notice clearing only the first N unpaid years. */
-export async function generateDemandNotice(holdingNo: string, partYears?: number): Promise<DemandNoticeData> {
+/** partYears: make it a part-payment notice clearing only the first N unpaid years. withoutSolidWaste: the owner does
+ *  not pay the solid waste user charge now (it is left out and stays due for next time). */
+export async function generateDemandNotice(holdingNo: string, partYears?: number, withoutSolidWaste?: boolean): Promise<DemandNoticeData> {
   const token = getOperatorToken();
   if (!token) throw new Error("Not logged in — please log in again.");
 
   const res = await fetch(`${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/demand-notice`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(partYears ? { partYears } : {}),
+    body: JSON.stringify({ ...(partYears ? { partYears } : {}), ...(withoutSolidWaste ? { withoutSolidWaste: true } : {}) }),
   });
 
   if (!res.ok) {

@@ -1,4 +1,9 @@
 export interface DemandNoticeTotals {
+  /** The owner chose not to pay the solid waste user charge with this notice: the amount and period left out. Its
+   *  paid-till year does not move, so these years stay due and are charged when the user charge is next paid. */
+  solidWasteNotIncluded?: { amount: string; annual: string; fromYear: string; toYear: string; years: number };
+  /** Holding tax already paid: this notice demands only the solid waste user charge still due. */
+  solidWasteOnly?: boolean;
   currentTaxBase: string;
   // Plinth-area/rain-water rebate, already subtracted into
   // currentTaxBase - surfaced separately (migration 089) so the

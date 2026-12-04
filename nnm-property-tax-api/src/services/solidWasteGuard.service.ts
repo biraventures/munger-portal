@@ -42,6 +42,8 @@ export function noticeMissingSolidWasteCharge(
   notice: Pick<DemandNoticeRow, "demand_no" | "part_payment" | "paid_through_year" | "snapshot">,
 ): string | null {
   if (notice.part_payment && notice.paid_through_year) return null; // part payment: holding tax only, by design
+  // The owner chose not to pay the user charge now: left out on purpose, it stays due.
+  if ((notice.snapshot as { totals?: { solidWasteNotIncluded?: unknown } } | null)?.totals?.solidWasteNotIncluded) return null;
   const printed = (notice.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge;
   if (printed === undefined || printed === null) return null; // very old notice - nothing recorded to compare
   if (num(printed as string) > 0) return null;
