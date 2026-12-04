@@ -140,8 +140,14 @@ export default function OperatorPropertyTaxPage() {
     setResurvey(null);
   }
 
+  // The user charge may be left out only where it is above ₹1,000 a year; smaller charges stay compulsory.
+  const userChargeOptional =
+    mode.kind === "edit" &&
+    !mode.data.master.isBwg &&
+    (formOptions?.solidWasteRates?.[mode.data.master.solidWasteChargeType.trim()] ?? 0) * 12 > 1000;
+
   async function handleGenerateNotice(holdingNo: string, partYears?: number) {
-    const withoutSolidWaste = !includeSolidWaste;
+    const withoutSolidWaste = userChargeOptional && !includeSolidWaste;
     setGeneratingNotice(true);
     setNoticeError(null);
     try {
@@ -400,7 +406,7 @@ export default function OperatorPropertyTaxPage() {
                   </div>
                 )}
 
-                {!blocked && (
+                {!blocked && userChargeOptional && (
                   <label className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
                     <input
                       type="checkbox"
@@ -409,7 +415,7 @@ export default function OperatorPropertyTaxPage() {
                       onChange={(e) => setIncludeSolidWaste(e.target.checked)}
                     />
                     <span>
-                      <b>Include the solid waste user charge</b> in the demand notice (optional)
+                      <b>Include the solid waste user charge</b> in the demand notice (optional - it is above ₹1,000 a year)
                       <span className="block text-xs text-slate-500">
                         If the owner does not pay it now, untick this: the user charge is left out and stays due as arrears - all unpaid
                         years are charged the next time the user charge is paid.

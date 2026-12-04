@@ -21,6 +21,8 @@ export interface PropertyRecord {
   paidThroughYear: string | null;
   /** True when this holding has no recognised solid waste user type on record. */
   solidWasteTypeMissing: boolean;
+  /** True when the user charge is above ₹1,000 a year - only then may the citizen leave it out of the payment. */
+  userChargeOptional: boolean;
   /** Live unsettled demand notices issued against this holding. */
   pendingDemandNotices: { demandNo: string; noticeDate: string; assessmentYear: string | null; totalAmountDemanded: string }[];
   /** Set when the holding's documents are not uploaded yet - online payment is not offered, this message is shown. */
@@ -81,6 +83,7 @@ interface ApiPropertyResponse {
     currentCyclePaid: boolean;
     paidThroughYear: string | null;
     solidWasteTypeMissing?: boolean;
+    userChargeOptional?: boolean;
     pendingDemandNotices?: { demandNo: string; noticeDate: string; assessmentYear: string | null; totalAmountDemanded: string }[];
     onlinePaymentBlockedReason?: string | null;
   };
@@ -142,6 +145,7 @@ export async function searchPropertyByHoldingNumber(
         currentCyclePaid: p.currentCyclePaid ?? false,
         paidThroughYear: p.paidThroughYear ?? null,
         solidWasteTypeMissing: p.solidWasteTypeMissing ?? false,
+        userChargeOptional: p.userChargeOptional ?? false,
         pendingDemandNotices: p.pendingDemandNotices ?? [],
         onlinePaymentBlockedReason: p.onlinePaymentBlockedReason ?? null,
       },

@@ -3,7 +3,14 @@ import { withEffectivePaidTill } from "./paidYearGuard.service";
 import { demandNoticeRepository } from "../repositories/demandNotice.repository";
 import { cancellationRequestRepository } from "../repositories/cancellationRequest.repository";
 import { calculateTax } from "./taxCalculation.service";
-import { annualSolidWasteCharge, calculateRebateOrLateFee, calculateSolidWasteCharge, solidWastePendingPeriod } from "./charges.service";
+import {
+  annualSolidWasteCharge,
+  calculateRebateOrLateFee,
+  calculateSolidWasteCharge,
+  OPTIONAL_USER_CHARGE_ABOVE,
+  solidWastePendingPeriod,
+  userChargeOptional,
+} from "./charges.service";
 import { summarizeArrears, computePartPaymentOptions, pendingArrearsPeriod, assertNoMissingTaxYears, type PartPaymentOption } from "./arrears.service";
 import { parseYearStartOrNull } from "../utils/assessmentYear";
 import { num } from "../utils/num";
@@ -89,7 +96,7 @@ export async function generateDemandNotice(
   followsPartPaymentReceipt?: string,
   /** The solid waste user charge is optional: when the owner does not pay it now, it is left out of this notice and
    *  stays due (its paid-till year does not move), to be charged in full whenever the user charge is next paid. */
-  options?: { withoutSolidWaste?: boolean },
+  options?: { withoutSolidWaste?: boolean; keepReminderCount?: boolean },
 ): Promise<DemandNoticeResult> {
   const stored = await propertyRepository.findByHoldingNo(holdingNo);
   if (!stored) {
@@ -114,6 +121,11 @@ export async function generateDemandNotice(
   const owedSolidWaste = calculateSolidWasteCharge(property);
   const solidWastePeriod = solidWastePendingPeriod(property);
   const leaveOutSolidWaste = !!options?.withoutSolidWaste && owedSolidWaste > 0;
+  if (leaveOutSolidWaste && !userChargeOptional(property)) {
+    throw ApiError.badRequest(
+      `The solid waste user charge of this holding is ₹${annualSolidWasteCharge(property).toLocaleString("en-IN")} a year - it can be left out only where it is above ₹${OPTIONAL_USER_CHARGE_ABOVE.toLocaleString("en-IN")} a year, so it must be paid with the holding tax.`,
+    );
+  }
   const solidWasteCharge = leaveOutSolidWaste ? 0 : owedSolidWaste;
   const arrears = summarizeArrears(property, stages);
 
@@ -193,7 +205,9 @@ export async function generateDemandNotice(
   // but this doesn't assume that; it picks up everything currently
   // outstanding, however that came about.
   const previousUnsettled = await demandNoticeRepository.findUnsettledForHolding(holdingNo);
-  const reminderNumber = !part && previousUnsettled.length > 0 ? Math.max(...previousUnsettled.map((n) => n.reminder_number)) + 1 : 0;
+  // keepReminderCount: the same demand re-issued (e.g. without the user charge, at the owner's choice online) - not a reminder.
+  const reminderNumber =
+    !part && previousUnsettled.length > 0 ? Math.max(...previousUnsettled.map((n) => n.reminder_number)) + (options?.keepReminderCount ? 0 : 1) : 0;
   const previousUnsettledDemandNos = previousUnsettled.length > 0 ? previousUnsettled.map((n) => n.demand_no).join(", ") : null;
   const reminderLabel = reminderNumber > 0 ? `${ordinal(reminderNumber)} Reminder` : null;
   const previousUnsettledDemandNosFormatted = previousUnsettled.map((n) => formatDocNumber(n.demand_no, "Demand", n.notice_date));
@@ -497,6 +511,10 @@ export interface UnsettledDemandNotice {
   totalAmountDemanded: string;
   partPayment: boolean;
   paidThroughYear: string | null;
+  /** The solid waste user charge included in this notice (0 when none / left out). */
+  solidWasteCharge: string;
+  /** Whether the user charge may be left out (only where it is above ₹1,000 a year). */
+  userChargeOptional: boolean;
 }
 
 /** For the payment counter's demand-notice picker — every notice for this holding not yet paid against. */
@@ -510,5 +528,21 @@ export async function listUnsettledDemandNotices(holdingNo: string): Promise<Uns
     totalAmountDemanded: r.total_amount_demanded,
     partPayment: r.part_payment,
     paidThroughYear: r.paid_through_year,
+    solidWasteCharge: String((r.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge ?? "0"),
+    userChargeOptional:
+      Number((r.snapshot?.totals as { solidWaste?: { annual?: string } } | undefined)?.solidWaste?.annual ?? 0) > OPTIONAL_USER_CHARGE_ABOVE,
   }));
+}
+
+/**
+ * Paying the solid waste user charge is optional where it is above ₹1,000 a year: the same demand re-issued without it (not counted as a reminder),
+ * for the owner to pay now. The user charge stays due - its paid-till year does not move - until it is paid.
+ */
+export async function reissueWithoutUserCharge(holdingNo: string, demandNo: string, by: string): Promise<DemandNoticeResult> {
+  const notice = await demandNoticeRepository.findByDemandNo(demandNo);
+  if (!notice || notice.holding_no !== holdingNo) throw ApiError.notFound(`Demand notice ${demandNo} not found for this holding.`);
+  if (notice.settled || notice.cancelled || notice.superseded) throw ApiError.badRequest(`Demand notice ${demandNo} is no longer open.`);
+  const printedSw = Number((notice.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge ?? 0);
+  if (!(printedSw > 0) || notice.part_payment) throw ApiError.badRequest(`Demand notice ${demandNo} does not include the solid waste user charge.`);
+  return generateDemandNotice(holdingNo, by, undefined, undefined, { withoutSolidWaste: true, keepReminderCount: true });
 }

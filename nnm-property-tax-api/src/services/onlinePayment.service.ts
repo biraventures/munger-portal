@@ -1,6 +1,7 @@
 import { assertNoDiscrepancyPending } from "./discrepancyHold.service";
 import crypto from "node:crypto";
 import { assertSolidWasteReady } from "./solidWasteGuard.service";
+import { generateDemandNotice } from "./demandNotice.service";
 import { assertDocumentsForOnlinePayment } from "./holdingDocuments.service";
 import { assertNoticeYearNotPaid } from "./paidYearGuard.service";
 import { propertyRepository } from "../repositories/property.repository";
@@ -37,7 +38,9 @@ export async function initiateOnlinePayment(
   taxCollectorCode: string | null,
   declarationAccepted: boolean,
   demandNos?: any[],
-  req?: Request
+  req?: Request,
+  /** The owner chose not to pay the solid waste user charge now: it is left out (and stays due). */
+  withoutSolidWaste?: boolean,
 ): Promise<InitiateResult> {
   if (!declarationAccepted) {
     throw ApiError.badRequest("Please tick the declaration to continue with the payment.");
@@ -81,6 +84,23 @@ export async function initiateOnlinePayment(
       throw ApiError.badRequest(`Tax collector "${collector.display_name}" is not tagged for Ward ${property.ward}.`);
     }
     taxCollector = { code: collector.tax_collector_code!, name: collector.display_name };
+  }
+
+  // Paying without the user charge: the current notice includes it, so the same demand is re-issued without it (not as
+  // a reminder) and that notice is paid - its own total is the amount.
+  if (withoutSolidWaste && demandNos?.length) {
+    // The checks that would refuse the payment anyway come first, so no notice is re-issued for nothing.
+    await assertDocumentsForOnlinePayment(holdingNo);
+    await assertNoOnlinePaymentInFlight(holdingNo);
+    const current = await demandNoticeRepository.findByDemandNo(String(demandNos[0]));
+    const printedSw = Number((current?.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge ?? 0);
+    if (current && printedSw > 0 && !current.part_payment) {
+      const fresh = await generateDemandNotice(holdingNo, "Online payment (without user charge)", undefined, undefined, {
+        withoutSolidWaste: true,
+        keepReminderCount: true,
+      });
+      return createGatewayOrder(holdingNo, Number(fresh.totals.grandTotal), taxCollector, property, [fresh.demandNo], req);
+    }
   }
 
   return createGatewayOrder(holdingNo, amount, taxCollector, property, demandNos, req);

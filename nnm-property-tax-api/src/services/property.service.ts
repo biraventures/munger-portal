@@ -5,7 +5,7 @@ import { getHoldingDocumentStatus, onlinePaymentDocumentsMessage } from "./holdi
 import { withEffectivePaidTill } from "./paidYearGuard.service";
 import { demandNoticeRepository } from "../repositories/demandNotice.repository";
 import { calculateTax } from "./taxCalculation.service";
-import { calculateRebateOrLateFee, calculateSolidWasteCharge } from "./charges.service";
+import { calculateRebateOrLateFee, calculateSolidWasteCharge, userChargeOptional } from "./charges.service";
 import { assertNoMissingTaxYears, summarizeArrears } from "./arrears.service";
 import { parseYearStartOrNull } from "../utils/assessmentYear";
 import { num } from "../utils/num";
@@ -132,6 +132,8 @@ export async function searchPropertyByHoldingNo(holdingNoRaw: string): Promise<P
       taxableVacantArea: calc.vacant.taxableArea,
       groundFloorBuiltArea: calc.vacant.groundFloorBuiltArea,
       solidWasteCharge,
+      // The citizen may leave the user charge out only where it is above ₹1,000 a year.
+      userChargeOptional: userChargeOptional(property),
       currentYearTiming,
       currentCyclePaid,
       paidThroughYear: property.tax_paid_till_year,

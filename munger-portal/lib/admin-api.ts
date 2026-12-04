@@ -1220,6 +1220,23 @@ export interface UnsettledDemandNoticeAdmin {
   demandNo: string;
   formattedDemandNo: string;
   totalAmountDemanded: string;
+  /** The solid waste user charge in this notice ("0" when none) - paying it is optional. */
+  solidWasteCharge?: string;
+  userChargeOptional?: boolean;
+}
+
+/** The same demand re-issued without the solid waste user charge (paying it is optional); returns the new notice. */
+export async function reissueWithoutUserChargeAdmin(holdingNo: string, demandNo: string): Promise<{ demandNo: string; total: number }> {
+  const res = await fetch(
+    `${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/demand-notices/${encodeURIComponent(demandNo)}/without-user-charge`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+    },
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Could not prepare the notice without the user charge.");
+  return { demandNo: String(body.demandNo), total: Number(body.totals?.grandTotal) };
 }
 
 export async function fetchUnsettledDemandNoticesAdmin(

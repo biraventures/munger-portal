@@ -21,6 +21,12 @@ export function annualSolidWasteCharge(property: Pick<PropertyRow, "is_bwg" | "s
   return monthlyRate * 12;
 }
 
+/** Paying the user charge is optional only where it is above ₹1,000 a year; for smaller charges it stays compulsory. */
+export const OPTIONAL_USER_CHARGE_ABOVE = 1000;
+export function userChargeOptional(property: Pick<PropertyRow, "is_bwg" | "solid_waste_charge_type">): boolean {
+  return annualSolidWasteCharge(property) > OPTIONAL_USER_CHARGE_ABOVE;
+}
+
 /** How many assessment years of user charge are unpaid: every year after the paid-till year (or after 2025-26 when unknown) up to the current assessment year. */
 export function solidWasteYearsDue(property: Pick<PropertyRow, "assessment_year" | "solid_waste_paid_till_year">): number {
   const current = parseYearStartOrNull(property.assessment_year);

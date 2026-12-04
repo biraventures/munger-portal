@@ -12,6 +12,8 @@ const initiateSchema = z.object({
   // The payer's tick on the declaration shown before paying - required.
   acceptDeclaration: z.boolean().refine((v) => v === true, "Please tick the declaration to continue with the payment."),
   demandNos: z.array(z.string().min(1)).optional(),
+  // The owner pays without the solid waste user charge (optional): a notice without it is issued for this payment.
+  withoutSolidWaste: z.boolean().optional(),
 });
 
 const holdingNoParamSchema = z.object({
@@ -34,7 +36,8 @@ export const postInitiateOnlinePayment = asyncHandler(async (req: Request, res: 
     bodyParsed.data.taxCollectorCode ?? null,
     bodyParsed.data.acceptDeclaration,
     bodyParsed.data.demandNos,
-    req
+    req,
+    bodyParsed.data.withoutSolidWaste,
   );
   res.status(200).json(result);
 });

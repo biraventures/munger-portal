@@ -16,6 +16,7 @@ import { createNewEntryProperty, previewNextHoldingNo } from "../controllers/new
 import {
   postGenerateDemandNotice,
   getUnsettledDemandNotices,
+  postReissueWithoutUserCharge,
   getDemandNoticeHistory,
   getDemandNoticeReprint,
   getPartPaymentOptionsHandler,
@@ -120,6 +121,8 @@ propertyRouter.post("/:holdingNo/demand-notice", requireOperatorOrAdmin, postGen
 // GET /api/v1/properties/:holdingNo/demand-notices/unsettled - for the payment picker (operator or admin)
 propertyRouter.get("/:holdingNo/part-payment-options", requireOperatorOrAdmin, getPartPaymentOptionsHandler);
 propertyRouter.get("/:holdingNo/demand-notices/unsettled", requireOperatorOrAdmin, getUnsettledDemandNotices);
+// POST - the same demand without the solid waste user charge (optional), to collect against
+propertyRouter.post("/:holdingNo/demand-notices/:demandNo/without-user-charge", requireOperatorOrAdmin, postReissueWithoutUserCharge);
 
 // Read-only document history + reprints — reachable by operator OR admin.
 // The /demand-notices/:demandNo/print and /payments/:receiptNo/print

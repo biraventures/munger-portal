@@ -8,6 +8,7 @@ import {
   type PropertyRecord,
 } from "@/lib/property-tax";
 import { initiateOnlinePayment } from "@/lib/online-payment";
+import { UserChargeChoice } from "@/components/user-charge-choice";
 import { DeclarationCheckbox } from "@/components/online-declaration";
 import { verifyTaxCollectorCode } from "@/lib/tax-collector";
 
@@ -39,6 +40,11 @@ function Field({ label, value }: { label: string; value: string }) {
 export function PropertyResultCard({ record }: PropertyResultCardProps) {
   const total = totalPayable(record);
   const nothingDue = total <= 0;
+  // Paying the solid waste user charge is optional (included by default); left out, it stays due.
+  const [includeUserCharge, setIncludeUserCharge] = useState(true);
+  // The user charge may be left out only where it is above ₹1,000 a year.
+  const userChargeDue = record.currentCyclePaid || !record.userChargeOptional ? 0 : Math.max(0, Number(record.solidWasteCharge) || 0);
+  const payAmount = includeUserCharge || userChargeDue <= 0 ? total : total - userChargeDue;
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +115,7 @@ export function PropertyResultCard({ record }: PropertyResultCardProps) {
         payerChoice === "tax_collector" ? verifiedCollector?.code : undefined,
         declared,
         record?.pendingDemandNotices.map((item) => String(item.demandNo)) || [],
+        !includeUserCharge && userChargeDue > 0,
       );
       window.location.href = redirectUrl;
     } catch (err) {
@@ -328,7 +335,7 @@ export function PropertyResultCard({ record }: PropertyResultCardProps) {
                       disabled={paying || !declared}
                       className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md bg-nnm-gold px-6 py-2.5 text-sm font-semibold text-[#20240a] shadow-[0_3px_0_#96791b] transition-transform hover:-translate-y-px disabled:opacity-60"
                     >
-                      Pay {formatINR(total)}
+                      Pay {formatINR(payAmount)}
                     </button>
                   )}
                   <button
@@ -363,7 +370,7 @@ export function PropertyResultCard({ record }: PropertyResultCardProps) {
                     disabled={paying || !declared}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-nnm-gold px-6 py-2.5 text-sm font-semibold text-[#20240a] shadow-[0_3px_0_#96791b] transition-transform hover:-translate-y-px disabled:opacity-60"
                   >
-                    Pay {formatINR(total)}
+                    Pay {formatINR(payAmount)}
                   </button>
                   <button
                     onClick={resetPayerChoice}
@@ -434,9 +441,15 @@ export function PropertyResultCard({ record }: PropertyResultCardProps) {
                   Total Payable:
                 </span>
                 <span className="font-mono text-lg font-bold text-nnm-blue">
-                  {formatINR(total)}
+                  {formatINR(payAmount)}
                 </span>
               </div>
+              {payAmount !== total && (
+                <p className="text-[11px] text-ink-soft">Without the solid waste user charge of {formatINR(userChargeDue)} - it stays due.</p>
+              )}
+            </div>
+            <div className="mb-4">
+              <UserChargeChoice amount={userChargeDue} include={includeUserCharge} onChange={setIncludeUserCharge} hindi />
             </div>
 
             {error && (

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { holdingNoSchema } from "../utils/holdingNoSchema";
 import {
   generateDemandNotice,
+  reissueWithoutUserCharge,
   getPartPaymentOptions,
   listUnsettledDemandNotices,
   getDemandNoticeForReprint,
@@ -45,6 +46,21 @@ export const postGenerateDemandNotice = asyncHandler(async (req: Request, res: R
     withoutSolidWaste: bodyParsed.data.withoutSolidWaste,
   });
   res.status(200).json(result);
+});
+
+/**
+ * POST /api/v1/properties/:holdingNo/demand-notices/:demandNo/without-user-charge - the counter operator, Tax Collector
+ * or agency operator re-issues an open notice without the solid waste user charge (paying it is optional), then
+ * collects against the new notice.
+ */
+export const postReissueWithoutUserCharge = asyncHandler(async (req: Request, res: Response) => {
+  const p = z.object({ holdingNo: holdingNoSchema, demandNo: z.string().trim().min(1).max(20) }).safeParse(req.params);
+  if (!p.success) throw ApiError.badRequest("Invalid holding or demand number");
+  if (req.admin && req.admin.role !== "tax_collector" && req.admin.role !== "agency_operator") {
+    throw new ApiError(403, "Only the counter, a Tax Collector or the agency can do this.");
+  }
+  const by = `${req.admin?.displayName ?? req.operator!.displayName} (without user charge)`.slice(0, 64);
+  res.status(200).json(await reissueWithoutUserCharge(p.data.holdingNo, p.data.demandNo, by));
 });
 
 /**
