@@ -215,7 +215,7 @@ export const tradeLicenseApplicationRepository = {
 
   /**
    * Approves at the last stage and gives the licence its number - `reuse` (a renewal keeping its number) or the next in
-   * the TLA / TLB series - in one transaction, so a number is never used twice or skipped.
+   * the TLA / TLB series (e.g. TLA00336/2026) - in one transaction, so a number is never used twice or skipped.
    */
   async finalizeWithLicenseNumber(
     id: number,
@@ -245,7 +245,9 @@ export const tradeLicenseApplicationRepository = {
           [license.prefix],
         );
         if (!s.rows[0]) throw new Error(`No licence number series ${license.prefix}`);
-        number = `${license.prefix}${String(s.rows[0].last_no).padStart(5, "0")}`;
+        // e.g. TLA00336/2026 - the serial runs on; the calendar year of issue (IST) follows it.
+        const year = new Date(Date.now() + 5.5 * 3600 * 1000).getUTCFullYear();
+        number = `${license.prefix}${String(s.rows[0].last_no).padStart(5, "0")}/${year}`;
       }
       const { rows } = await client.query<TradeLicenseApplicationRow>(
         "UPDATE trade_license_applications SET license_number = $2 WHERE id = $1 RETURNING *",
