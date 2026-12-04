@@ -70,7 +70,7 @@ export function LicenseCertificate({ d }: { d: LicenseCertificateData }) {
   return (
     <div
       className="licence-page printable-flow relative mx-auto box-border bg-white text-slate-900"
-      style={{ width: "210mm", height: "297mm", padding: "7mm", overflow: "hidden" }}
+      style={{ width: "210mm", height: "296mm", padding: "7mm", overflow: "hidden" }}
     >
       {d.specimen && (
         <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
@@ -277,7 +277,7 @@ export function LicenseCertificate({ d }: { d: LicenseCertificateData }) {
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: Math.max(4, d.renewals?.length ?? 0) }, (_, i) => {
+              {Array.from({ length: Math.max(2, d.renewals?.length ?? 0) }, (_, i) => {
                 const r = d.renewals?.[i];
                 return (
                   <tr key={i} className="h-[6mm]">

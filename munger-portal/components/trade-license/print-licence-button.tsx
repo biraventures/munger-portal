@@ -71,7 +71,7 @@ export function PrintLicenceButton({ application }: { application: TradeLicenseA
           <div className="licence-print-root fixed inset-0 z-50 overflow-auto bg-slate-700/80 py-6 print:static print:overflow-visible print:bg-white print:py-0">
             <div className="no-print mx-auto mb-4 flex w-[210mm] max-w-full items-center justify-between gap-2 rounded-md bg-white px-4 py-2">
               <p className="text-sm text-slate-600">
-                Licence <b className="font-mono">{application.license_number}</b> - print on A4 (portrait), margins &quot;None&quot; or
+                Licence <b className="font-mono">{application.license_number}</b> - prints on one A4 sheet (portrait). Keep Scale at 100% /
                 &quot;Default&quot;.
               </p>
               <div className="flex gap-2">

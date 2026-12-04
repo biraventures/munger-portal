@@ -853,6 +853,29 @@ export interface ShopAgreementHistoryEntry {
   created_date: string;
   last_modified_by: string | null;
   last_modified_date: string | null;
+  // The rest of the agreement record (all shown in the shop-wise report).
+  agreement_holder_name?: string | null;
+  demand_register_holder_name?: string | null;
+  holder_relation_type?: string | null;
+  holder_relation_name?: string | null;
+  id_proof_number?: string | null;
+  agreement_rent?: string | null;
+  demand_register_rent?: string | null;
+  rent_pre_2019?: string | null;
+  rent_2019_20?: string | null;
+  rent_2020_21_onwards?: string | null;
+  misc_cost?: string | null;
+  misc_cost_reason?: string | null;
+  misc_rebate?: string | null;
+  misc_rebate_reason?: string | null;
+  joint_holder_name?: string | null;
+  joint_holder_relation?: string | null;
+  joint_holder_id_proof_number?: string | null;
+  notes?: string | null;
+  data_status?: string | null;
+  present_occupant_name?: string | null;
+  present_occupant_aadhaar?: string | null;
+  present_occupant_years_approx?: string | null;
 }
 
 export interface ShopFlag {
@@ -875,6 +898,59 @@ export interface ShopReport {
   agreements: ShopAgreementHistoryEntry[];
   editRequests: ShopEditRequestSummary[];
   flags: ShopFlag[];
+  /** Rent due now (active agreement), recalculated on every load. */
+  pendingRent?: {
+    pendingMonths: { month: string; baseRent: string; penalty: string; total: string }[];
+    totalBase: string;
+    totalPenalty: string;
+    totalPending: string;
+    note: string;
+  } | null;
+  demands?: {
+    demandNo: string;
+    formattedDemandNo: string;
+    demandDate: string;
+    periodStartMonth: string;
+    periodEndMonth: string;
+    totalAmountDemanded: string;
+    settled: boolean;
+    cancelled: boolean;
+    superseded: boolean;
+  }[];
+  payments?: { receiptNo: string; formattedReceiptNo: string; date: string; amountReceived: string; paymentMode: string; cancelled: boolean }[];
+  escalationPeriods?: {
+    id: number;
+    period_start_date: string;
+    period_end_date: string | null;
+    base_rent: string;
+    escalation_percent: string | null;
+    escalation_interval_years: number | null;
+    source_note: string;
+  }[];
+  inspections?: { id: number; irregularities: string[] | null; comments: string | null; inspected_by: string; inspected_role: string; inspected_at: string }[];
+  violations?: {
+    id: number;
+    violation_category: string;
+    description: string | null;
+    issued_by: string;
+    issued_date: string;
+    status: string;
+    resolved_notes: string | null;
+    resolved_at: string | null;
+  }[];
+  agreementRequests?: {
+    id: number;
+    requested_by: string;
+    requested_at: string;
+    status: string;
+    change_reason: string | null;
+    current_stage: string | null;
+    reviewed_by: string | null;
+    reviewed_role: string | null;
+    reviewed_at: string | null;
+    review_notes: string | null;
+    revert_comment: string | null;
+  }[];
 }
 
 export async function fetchShopReport(shopNo: string): Promise<ShopReport> {

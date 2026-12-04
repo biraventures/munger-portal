@@ -88,6 +88,11 @@ body {
  * default when printing, then explicitly reveal only whatever is
  * wrapped in .printable-area.
  */
+@page licence {
+  size: A4 portrait;
+  margin: 0;
+}
+
 /* The trade licence print view (components/trade-license/print-licence-button.tsx): only the licence is printed. */
 @media print {
   body.printing-licence > *:not(.licence-print-root) {
@@ -95,6 +100,9 @@ body {
   }
   body.printing-licence .licence-print-root .licence-page {
     position: static;
+    /* Its own named page: A4 with no printer margin, so the whole licence fits on one sheet. */
+    page: licence;
+    break-inside: avoid;
   }
 }
 
