@@ -966,6 +966,15 @@ export default function AdminDashboardPage() {
                     <p className="text-sm text-slate-500">Houses recorded as missing - found on the ground but in no record. Read-only.</p>
                   </Link>
                 )}
+                {["tax_daroga", "city_manager", "commissioner"].includes(admin.role) && (
+                  <Link href="/admin/property-survey-worklist" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <ClipboardList className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Property Survey Worklist</h3>
+                    <p className="text-sm text-slate-500">Holdings with only historical ARV, waiting for a physical survey - and those surveyed, awaiting finalisation.</p>
+                  </Link>
+                )}
               </DashboardGroup>
 
               <DashboardGroup id="staff" title="Staff &amp; Assignments" description="Collection staff documents (KYC), Tax Surveyor wards, surveyor and Tax Collector assignments." icon={<UserCheck className="h-6 w-6" strokeWidth={1.8} />} highlight={(kycPending ?? 0) > 0}>

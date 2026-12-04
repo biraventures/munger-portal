@@ -24,6 +24,7 @@ import { fileToBase64 } from "@/components/admin/discrepancy-capture-section";
 import { shrinkPhotoFile } from "@/lib/upload-limits";
 import {
   saveProperty,
+  resubmitChangeRequest,
   createNewEntryProperty,
   previewPropertyTax,
   type FormOptions,
@@ -130,6 +131,7 @@ export function PropertyEditorForm({
   initialExemption,
   formOptions,
   onSaved,
+  resubmit,
 }: {
   holdingNo?: string;
   isEditing: boolean;
@@ -143,6 +145,12 @@ export function PropertyEditorForm({
   initialExemption?: TaxExemptionFormState;
   formOptions: FormOptions;
   onSaved: (holdingNo: string) => void;
+  /**
+   * Correcting a mutation a reviewer sent back: the form opens with the request's proposed details (initialMaster /
+   * initialFloors), `originalFloors` are the holding's recorded floors, and saving resubmits that request instead of
+   * raising a new one. The premises photo already on the request is kept.
+   */
+  resubmit?: { requestId: number; originalFloors: FloorFormState[]; floorChange?: FloorChangeState; extra?: Record<string, unknown> };
 }) {
   const currentYear = new Date().getFullYear();
   const defaultAssessmentYear = `${currentYear}-${currentYear + 1}`;
@@ -153,13 +161,15 @@ export function PropertyEditorForm({
   });
   // When editing, every loaded floor remembers the recorded floor it is (its `source`), for floor-by-floor change statements.
   const [floors, setFloors] = useState<FloorFormState[]>(
-    initialFloors?.length ? (isEditing ? withSources(initialFloors) : initialFloors) : [makeBlankFloor(0)],
+    initialFloors?.length ? (isEditing && !resubmit ? withSources(initialFloors) : initialFloors) : [makeBlankFloor(0)],
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<SaveError | null>(null);
   // Floors as loaded, to see whether they are being changed (only when editing an existing holding).
-  const [originalFloors] = useState<FloorFormState[]>(() => (isEditing && initialFloors?.length ? withSources(initialFloors) : []));
-  const [floorChange, setFloorChange] = useState<FloorChangeState>(blankFloorChange);
+  const [originalFloors] = useState<FloorFormState[]>(() =>
+    resubmit ? withSources(resubmit.originalFloors) : isEditing && initialFloors?.length ? withSources(initialFloors) : [],
+  );
+  const [floorChange, setFloorChange] = useState<FloorChangeState>(() => resubmit?.floorChange ?? blankFloorChange());
   const [premisesPhoto, setPremisesPhoto] = useState<File | null>(null);
   const [result, setResult] = useState<SaveResult | null>(null);
   const [preview, setPreview] = useState<TaxPreviewResult | null>(null);
@@ -234,7 +244,7 @@ export function PropertyEditorForm({
       return;
     }
     const needsPremisesPhoto = isEditing && isUseChange(originalFloors, floors, floorChange);
-    if (needsPremisesPhoto && !premisesPhoto) {
+    if (needsPremisesPhoto && !premisesPhoto && !resubmit) {
       setError({ message: "Attach a photo of the premises - it is required for a change of use or a back-dated floor change." });
       return;
     }
@@ -294,6 +304,18 @@ export function PropertyEditorForm({
         })),
       };
 
+      if (resubmit) {
+        // Keys of the original request this form does not show (e.g. a partial mutation's details) are kept.
+        const { premisesPhotoBase64: _p, premisesPhotoMimeType: _m, ...rest } = payload as typeof payload & {
+          premisesPhotoBase64?: string;
+          premisesPhotoMimeType?: string;
+        };
+        void _p;
+        void _m;
+        await resubmitChangeRequest(resubmit.requestId, { ...resubmit.extra, ...rest });
+        onSaved(holdingNo ?? "");
+        return;
+      }
       if (autoAssign) {
         const saved = await createNewEntryProperty({ holdingEntryMode: "new", ...payload });
         setResult({
@@ -838,7 +860,7 @@ export function PropertyEditorForm({
         disabled={submitting}
         className="w-full rounded-md bg-nnm-blue py-3 text-sm font-semibold text-white hover:bg-nnm-blue-dark disabled:opacity-60 sm:w-auto sm:px-8"
       >
-        {submitting ? "Saving…" : isEditing ? "Save changes" : "Create property"}
+        {submitting ? "Saving…" : resubmit ? "Resubmit for approval" : isEditing ? "Save changes" : "Create property"}
       </button>
     </form>
   );
