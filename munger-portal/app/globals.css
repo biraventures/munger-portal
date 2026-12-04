@@ -88,6 +88,16 @@ body {
  * default when printing, then explicitly reveal only whatever is
  * wrapped in .printable-area.
  */
+/* The trade licence print view (components/trade-license/print-licence-button.tsx): only the licence is printed. */
+@media print {
+  body.printing-licence > *:not(.licence-print-root) {
+    display: none !important;
+  }
+  body.printing-licence .licence-print-root .licence-page {
+    position: static;
+  }
+}
+
 @media print {
   /* Collapses the hidden content's contribution to total page height.
      visibility:hidden (below) keeps elements invisible but NOT out of

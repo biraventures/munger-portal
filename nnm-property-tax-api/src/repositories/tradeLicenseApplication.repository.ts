@@ -129,10 +129,11 @@ export const tradeLicenseApplicationRepository = {
     return { rows, total: parseInt(countResult.rows[0]?.count ?? "0", 10) };
   },
 
-/** Operator-facing lookup by the citizen-visible application number, not the internal id. */
+/** Operator-facing lookup by the citizen-visible application number (or the licence number, e.g. TLA00336/2026), not the internal id. */
   async findByApplicationNumber(applicationNumber: string): Promise<TradeLicenseApplicationRow | null> {
     const { rows } = await pool.query<TradeLicenseApplicationRow>(
-      `SELECT * FROM trade_license_applications WHERE application_number = $1`,
+      `SELECT * FROM trade_license_applications WHERE application_number = $1 OR UPPER(license_number) = UPPER($1)
+        ORDER BY (application_number = $1) DESC, id DESC LIMIT 1`,
       [applicationNumber],
     );
     return rows[0] ?? null;

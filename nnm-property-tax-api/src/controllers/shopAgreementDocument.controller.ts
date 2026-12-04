@@ -6,6 +6,7 @@ import { shopAgreementDocumentRequestRepository } from "../repositories/shopAgre
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 import { SHOP_PUBLICATION_STAGE_ORDER } from "../types/admin.types";
+import { pool } from "../config/db";
 
 const shopNoParamSchema = z.object({ shopNo: z.string().trim().min(1).max(32) });
 const uploadBodySchema = z.object({
@@ -132,4 +133,28 @@ export const rejectShopAgreementDocumentRequestHandler = asyncHandler(async (req
 
   const request = await rejectShopAgreementDocumentRequest(paramsParsed.data.id, req.admin!, bodyParsed.data.reason);
   res.status(200).json({ request });
+});
+
+/**
+ * GET /api/v1/admin/shop-agreement-documents?q= - every shop's agreement PDF in one register, for the Commissioner, City
+ * Manager and Deputy Commissioner to look at: the approved (live) copy and any upload still in review (at whichever
+ * stage), view only. The files open through the existing /shops/:shopNo/agreement-document[/pending-request]/file routes.
+ */
+export const listAllShopAgreementDocumentsHandler = asyncHandler(async (req: Request, res: Response) => {
+  const q = z.string().trim().max(64).optional().catch(undefined).parse(req.query.q) || null;
+  const { rows } = await pool.query(
+    `SELECT s.shop_no, s.market_name,
+            d.file_name AS approved_file_name, d.file_size AS approved_file_size, d.uploaded_by AS approved_uploaded_by, d.uploaded_at AS approved_uploaded_at,
+            r.file_name AS pending_file_name, r.file_size AS pending_file_size, r.uploaded_by AS pending_uploaded_by, r.uploaded_at AS pending_uploaded_at,
+            r.current_stage AS pending_stage
+       FROM shops s
+       LEFT JOIN shop_agreement_documents d ON d.shop_no = s.shop_no
+       LEFT JOIN shop_agreement_document_requests r ON r.shop_no = s.shop_no AND r.status = 'pending'
+      WHERE (d.id IS NOT NULL OR r.id IS NOT NULL)
+        AND ($1::text IS NULL OR s.shop_no ILIKE '%' || $1 || '%' OR COALESCE(s.market_name, '') ILIKE '%' || $1 || '%')
+      ORDER BY GREATEST(d.uploaded_at, r.uploaded_at) DESC NULLS LAST
+      LIMIT 500`,
+    [q],
+  );
+  res.status(200).json({ documents: rows });
 });

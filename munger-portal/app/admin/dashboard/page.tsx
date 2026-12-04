@@ -314,7 +314,9 @@ export default function AdminDashboardPage() {
   const showShopInspection = admin.role === "city_manager" || admin.role === "deputy_commissioner";
   const showShopWiseReport = admin.role === "commissioner" || admin.role === "city_manager";
   const showShopFlags = isStallPrabhari;
+  const showShopAgreementDocuments = ["commissioner", "city_manager", "deputy_commissioner", "stall_prabhari"].includes(admin.role);
   const shopGroupVisible =
+    showShopAgreementDocuments ||
     showShopAgreementApprovals ||
     showShopRentalApplications ||
     showShopRentalPreferences ||
@@ -1111,7 +1113,7 @@ export default function AdminDashboardPage() {
                 )}
               </DashboardGroup>
 
-              <DashboardGroup id="shop-records" title="Shop Records" description="Shop inspection, shop-wise report, flagged shops, bulk upload and manage shops." icon={<ShoppingBag className="h-6 w-6" strokeWidth={1.8} />} highlight={false}>
+              <DashboardGroup id="shop-records" title="Shop Records" description="Shop inspection, shop-wise report, agreement documents, flagged shops, bulk upload and manage shops." icon={<ShoppingBag className="h-6 w-6" strokeWidth={1.8} />} highlight={false}>
                 {showShopInspection && (
                   <Link href="/admin/shop-inspection" className={cardClass}>
                     <span className={iconWrapClass}>
@@ -1128,6 +1130,15 @@ export default function AdminDashboardPage() {
                     </span>
                     <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop-wise Report</h3>
                     <p className="text-sm text-slate-500">Every shop, filterable by market - open one for full details, agreement history, and to flag issues.</p>
+                  </Link>
+                )}
+                {showShopAgreementDocuments && (
+                  <Link href="/admin/shop-agreement-documents" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <FileClock className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreement Documents</h3>
+                    <p className="text-sm text-slate-500">View every uploaded agreement PDF - approved, or still in review.</p>
                   </Link>
                 )}
                 {showShopFlags && (

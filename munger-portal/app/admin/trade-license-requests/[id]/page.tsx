@@ -14,6 +14,7 @@ import {
 } from "@/lib/admin-trade-license-api";
 import { businessCategoryLabel, type TradeLicenseApplicationDetail } from "@/lib/trade-license-api";
 import { TradeLicenseDocumentList } from "@/components/trade-license-documents";
+import { PrintLicenceButton } from "@/components/trade-license/print-licence-button";
 import { ADMIN_ROLE_LABELS, type AdminRole } from "@/lib/admin-auth";
 
 function fmtDate(v: string | null): string {
@@ -146,6 +147,11 @@ export default function TradeLicenseRequestDetailPage() {
                 )}
                 Licence issued on <b>{fmtDate(detail.application.license_issued_on)}</b>, valid till <b>{fmtDate(detail.application.license_valid_till)}</b> (
                 {detail.application.duration_years} year{detail.application.duration_years === 1 ? "" : "s"} from issue).
+                {["stall_prabhari", "city_manager", "deputy_commissioner", "commissioner"].includes(admin.role) && (
+                  <div className="mt-3">
+                    <PrintLicenceButton application={detail.application} />
+                  </div>
+                )}
               </div>
             )}
 

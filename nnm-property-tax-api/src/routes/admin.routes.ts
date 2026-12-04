@@ -159,6 +159,7 @@ import {
   getShopAgreementDocumentRequestFile,
   approveShopAgreementDocumentRequestHandler,
   rejectShopAgreementDocumentRequestHandler,
+  listAllShopAgreementDocumentsHandler,
 } from "../controllers/shopAgreementDocument.controller";
 import { postCreateShopInspection, listShopInspectionsForShop, listAllShopInspections } from "../controllers/shopInspection.controller";
 import {
@@ -644,6 +645,12 @@ adminRouter.get("/shop-agreement-document-requests", requirePublicationStageRole
 adminRouter.get("/shop-agreement-document-requests/:id/file", requirePublicationStageRole, getShopAgreementDocumentRequestFile);
 adminRouter.post("/shop-agreement-document-requests/:id/approve", requirePublicationStageRole, approveShopAgreementDocumentRequestHandler);
 adminRouter.post("/shop-agreement-document-requests/:id/reject", requirePublicationStageRole, rejectShopAgreementDocumentRequestHandler);
+// Every shop's agreement PDF (approved, or still in review) in one view-only register.
+adminRouter.get(
+  "/shop-agreement-documents",
+  requireAdminRole("commissioner", "city_manager", "deputy_commissioner", "stall_prabhari"),
+  listAllShopAgreementDocumentsHandler,
+);
 
 // Shop inspection - City Manager or Deputy Commissioner walks a shop
 // and records which irregularities (if any) they found, from a fixed

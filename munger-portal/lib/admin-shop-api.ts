@@ -961,3 +961,25 @@ export async function fetchAdminShopAgreementBlobUrl(shopNo: string, pending = f
   if (!res.ok) throw new Error("Could not load the agreement document.");
   return URL.createObjectURL(await res.blob());
 }
+
+/** One row of the agreement document register: the approved copy and/or an upload still in review. */
+export interface ShopAgreementDocumentRegisterRow {
+  shop_no: string;
+  market_name: string | null;
+  approved_file_name: string | null;
+  approved_file_size: number | null;
+  approved_uploaded_by: string | null;
+  approved_uploaded_at: string | null;
+  pending_file_name: string | null;
+  pending_file_size: number | null;
+  pending_uploaded_by: string | null;
+  pending_uploaded_at: string | null;
+  pending_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | null;
+}
+
+export async function fetchShopAgreementDocumentRegister(q?: string): Promise<ShopAgreementDocumentRegisterRow[]> {
+  const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  const res = await fetch(`${API_BASE_URL}/admin/shop-agreement-documents${qs}`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the agreement documents.");
+  return ((await res.json()) as { documents: ShopAgreementDocumentRegisterRow[] }).documents;
+}
