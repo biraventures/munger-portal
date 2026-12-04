@@ -12,7 +12,7 @@ import type { AdminRole, AdminTokenPayload } from "../types/admin.types";
  * Shared by both the public citizen form and the operator's "record an
  * offline application" flow — the only difference is who's passed as
  * requestedBy (see submitPublicTradeLicenseApplication below). Always
- * the full 3-stage chain (Stall Prabhari as Trade Licence Nodal -> City Manager -> Deputy
+ * the full chain (Stall Prabhari as Trade Licence Nodal -> City Manager, the issuing authority; formerly also Deputy
  * Commissioner); no tiering.
  */
 export async function submitTradeLicenseApplication(

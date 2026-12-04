@@ -622,7 +622,7 @@ export function TradeLicenseSubmitSuccess({ result }: { result: SubmitResult }) 
       <div>
         <p className="font-semibold">Application submitted — reference {result.applicationNumber}</p>
         <p className="mt-1 text-green-700">
-          Reviewed by the Stall Prabhari (Trade Licence Nodal), then City Manager, then Deputy Municipal Commissioner (final approval).
+          Reviewed by the Stall Prabhari (Trade Licence Nodal), then the City Manager, who issues the licence.
           Keep this reference number to check on its status.
         </p>
       </div>

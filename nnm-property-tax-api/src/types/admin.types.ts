@@ -177,7 +177,8 @@ export function nextShopPublicationStage(stage: AdminRole): AdminRole | "approve
  * chain (same officer, different duty); the Stall Prabhari is also the
  * Trade Licence Nodal (the separate role was merged in, migration 196).
  */
-export const TRADE_LICENSE_APPROVAL_STAGE_ORDER: AdminRole[] = ["stall_prabhari", "city_manager", "deputy_commissioner"];
+// The City Manager is the issuing authority: their approval issues the licence (no DMC stage since Dec 2026, migration 208).
+export const TRADE_LICENSE_APPROVAL_STAGE_ORDER: AdminRole[] = ["stall_prabhari", "city_manager"];
 
 export function nextTradeLicenseApprovalStage(stage: AdminRole): AdminRole | null {
   const idx = TRADE_LICENSE_APPROVAL_STAGE_ORDER.indexOf(stage);
