@@ -31,10 +31,10 @@ export function MapSectionDashboard({ admin }: { admin: AdminInfo }) {
               <Building2 className="h-6 w-6" strokeWidth={1.8} />
             </span>
             <h3 className="mb-1.5 text-base font-semibold text-slate-900">
-              Building Plan Permits{open ? ` - ${open} in process` : ""}
+              Building Plan Permits (earlier applications){open ? ` - ${open} in process` : ""}
             </h3>
             <p className="text-sm text-slate-500">
-              Online applications: site verification with Assistant Architect, Amin and AE reports, technical scrutiny, fee, file processing, competent authority approval and issue of the permit.
+              Offline - new applications are now made on the departmental portal. Applications made here earlier: site verification, scrutiny, fee, approval and issue of the permit.
             </p>
           </Link>
         </div>

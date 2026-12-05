@@ -1428,8 +1428,8 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <ClipboardCheck className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Building Plan Permits</h3>
-                    <p className="text-sm text-slate-500">Online building plan applications - site reports, scrutiny, fee, approval and permits issued (view).</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Building Plan Permits (earlier applications)</h3>
+                    <p className="text-sm text-slate-500">Offline - new applications are now on the departmental portal. Applications made here earlier: process, approve and view.</p>
                   </Link>
                 )}
               </DashboardGroup>
