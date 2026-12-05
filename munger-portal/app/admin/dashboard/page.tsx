@@ -966,7 +966,7 @@ export default function AdminDashboardPage() {
                     <p className="text-sm text-slate-500">Houses recorded as missing - found on the ground but in no record. Read-only.</p>
                   </Link>
                 )}
-                {["tax_daroga", "city_manager", "commissioner"].includes(admin.role) && (
+                {["tax_surveyor", "tax_daroga", "city_manager", "commissioner"].includes(admin.role) && (
                   <Link href="/admin/property-survey-worklist" className={cardClass}>
                     <span className={iconWrapClass}>
                       <ClipboardList className="h-6 w-6" strokeWidth={1.8} />

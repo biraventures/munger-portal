@@ -94,6 +94,28 @@ body {
 }
 
 /* The trade licence print view (components/trade-license/print-licence-button.tsx): only the licence is printed. */
+@page survey-list {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+/* The ward survey list (components/survey-ward-list.tsx): only the list is printed, landscape, running over pages. */
+@media print {
+  body.printing-survey-list > *:not(.survey-list-root) {
+    display: none !important;
+  }
+  body.printing-survey-list .survey-list-root,
+  body.printing-survey-list .survey-list-root * {
+    visibility: visible !important;
+  }
+  body.printing-survey-list .survey-list-sheet {
+    page: survey-list;
+  }
+  body.printing-survey-list .survey-list-sheet thead {
+    display: table-header-group;
+  }
+}
+
 @media print {
   body.printing-licence > *:not(.licence-print-root) {
     display: none !important;

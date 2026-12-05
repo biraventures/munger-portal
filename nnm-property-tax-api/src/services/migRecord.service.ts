@@ -607,7 +607,15 @@ async function fieldWardScope(u: AdminTokenPayload): Promise<string[] | null> {
 }
 
 /** Tax Collector / Surveyor / Daroga / Commissioner (CM, DMC view): approved MIG records and those being entered, ward-wise. */
-export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string; ward?: string; q?: string; page?: number }) {
+/** The printable ward list: every record of one ward in old holding number order (so a locality is surveyed together). */
+const PRINT_LIMIT = 5000;
+const PRINT_ORDER = `NULLIF(regexp_replace(COALESCE(r.old_holding_no, ''), '[^0-9]', '', 'g'), '')::numeric NULLS LAST, r.old_holding_no NULLS LAST, r.id`;
+
+export async function listFieldRecords(
+  u: AdminTokenPayload,
+  f: { show?: string; ward?: string; q?: string; page?: number; printList?: boolean },
+) {
+  if (f.printList && !f.ward) throw ApiError.badRequest("Choose a ward to download its survey list.");
   if (!isIn(FIELD_VIEW_ROLES, u)) throw new ApiError(403, "Not allowed.");
   const scope = await fieldWardScope(u);
   const params: unknown[] = [];
@@ -629,7 +637,12 @@ export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string;
   const w = `WHERE ${where.join(" AND ")}`;
   const [{ rows: count }, { rows }, { rows: wards }] = await Promise.all([
     pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM mig_records r ${w}`, params),
-    pool.query<RecordRow>(`${SELECT} ${w} ORDER BY ${WARD_ORDER} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`, params),
+    pool.query<RecordRow>(
+      f.printList
+        ? `${SELECT} ${w} ORDER BY ${PRINT_ORDER} LIMIT ${PRINT_LIMIT}`
+        : `${SELECT} ${w} ORDER BY ${WARD_ORDER} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`,
+      params,
+    ),
     pool.query<{ ward: string }>(
       `SELECT DISTINCT normalize_ward(ward) AS ward FROM mig_records WHERE status IN ('approved', 'taken_up') AND ward IS NOT NULL ${scope ? `AND normalize_ward(ward) = ANY($1::text[])` : ""}
         ORDER BY 1`,

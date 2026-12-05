@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronLeft, ChevronRight, ClipboardList, Loader2, Search } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ClipboardList, Loader2, Printer, Search } from "lucide-react";
+import { SurveyWardListPrint, type SurveyWardList } from "@/components/survey-ward-list";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS, type AdminRole } from "@/lib/admin-auth";
@@ -29,6 +30,36 @@ export default function OldRecordsPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchFieldMigRecords>> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [printList, setPrintList] = useState<SurveyWardList | null>(null);
+  const [preparing, setPreparing] = useState(false);
+
+  /** The whole ward's list (this tab), in old holding number order, to print / download and carry into the field. */
+  async function openWardList() {
+    if (!ward) return;
+    setError(null);
+    setPreparing(true);
+    try {
+      const res = await fetchFieldMigRecords({ show, ward, printList: "1" });
+      setPrintList({
+        title: show === "approved" ? "Old Records (MIG) - survey list" : "Old Records being entered (MUNG-MIG)",
+        subtitle: `Ward ${ward} · ${res.records.length} holding${res.records.length === 1 ? "" : "s"}`,
+        columns: ["Old holding no.", show === "approved" ? "MIG no." : "Holding no.", "Old PID", "Owner", "Last paid", "ARV"],
+        rows: res.records.map((r) => [
+          r.oldHoldingNo ?? "",
+          (show === "approved" ? r.migNo : r.holdingNo) ?? "",
+          r.oldPid ?? "",
+          `${r.ownerName ?? ""}${r.relativeName ? ` ${r.relation ?? ""} ${r.relativeName}` : ""}`,
+          r.lastPaymentYear ?? "",
+          latestArv(r) !== null ? latestArv(r)!.toLocaleString("en-IN") : "",
+        ]),
+        fileName: `ward-${ward}-${show === "approved" ? "mig-survey-list" : "mung-mig-list"}`,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not prepare the list.");
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setError(null);
@@ -199,7 +230,20 @@ export default function OldRecordsPage() {
           >
             <Search className="h-4 w-4" /> Search
           </button>
+          <button
+            onClick={openWardList}
+            disabled={!ward || preparing}
+            title={ward ? undefined : "Choose a ward first"}
+            className="inline-flex items-center gap-1.5 rounded-md border border-nnm-blue px-4 py-2 text-sm font-semibold text-nnm-blue disabled:opacity-50"
+          >
+            {preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Ward list (print / Excel)
+          </button>
         </div>
+        {!ward && (
+          <p className="-mt-2 text-xs text-slate-500">
+            Choose a ward to print or download its full list, in old holding number order, for the field.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -266,6 +310,7 @@ export default function OldRecordsPage() {
           </>
         )}
       </main>
+      {printList && <SurveyWardListPrint list={printList} onClose={() => setPrintList(null)} />}
     </div>
   );
 }

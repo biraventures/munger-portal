@@ -189,7 +189,7 @@ export const deleteLegacyHoldings = (confirm: string) =>
   call<{ deleted: number }>("/admin/mig-records/legacy/delete", { method: "POST", body: JSON.stringify({ confirm }) }, "Could not delete");
 
 // ---------- field staff ----------
-export const fetchFieldMigRecords = (f: { show?: string; ward?: string; q?: string; page?: number }) =>
+export const fetchFieldMigRecords = (f: { show?: string; ward?: string; q?: string; page?: number; printList?: "1" }) =>
   call<{ records: MigRecord[]; total: number; page: number; pageSize: number; wards: string[]; canAddDetails: boolean }>(
     `/admin/old-records?${qs(f)}`,
   );

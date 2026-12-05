@@ -121,6 +121,11 @@ export const getFieldRecords = asyncHandler(async (req: Request, res: Response) 
       ward: z.string().max(16).optional(),
       q: z.string().max(100).optional(),
       page: z.coerce.number().int().min(1).max(100000).optional(),
+      // The whole ward at once, for the printed / downloaded survey list.
+      printList: z
+        .enum(["1", "true"])
+        .optional()
+        .transform((v) => !!v),
     }),
     req.query,
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardCheck, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardCheck, Loader2, Printer } from "lucide-react";
+import { SurveyWardListPrint } from "@/components/survey-ward-list";
 import { fetchPropertySurveyList, recordPropertySurvey, type PropertySurveyListEntry } from "@/lib/operator-api";
 
 const inputClass =
@@ -21,6 +22,17 @@ export function PropertySurveyWorklist({ adminToken }: { adminToken?: string | n
   const [surveyorIdNumber, setSurveyorIdNumber] = useState("");
   const [surveyDate, setSurveyDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [submitting, setSubmitting] = useState(false);
+  const [ward, setWard] = useState("");
+  const [printing, setPrinting] = useState(false);
+
+  const wardNo = (w: string | null) => (w ?? "").trim();
+  const wards = Array.from(new Set((list ?? []).map((p) => wardNo(p.ward)).filter(Boolean))).sort(
+    (a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b),
+  );
+  const shown = (list ?? []).filter((p) => !ward || wardNo(p.ward) === ward);
+  // The printed list runs in old holding / holding number order, so one locality is surveyed together.
+  const num = (v: string | null) => parseInt((v ?? "").replace(/\D/g, ""), 10) || Number.MAX_SAFE_INTEGER;
+  const printRows = [...shown].sort((a, b) => num(a.old_holding_no) - num(b.old_holding_no) || a.holding_no.localeCompare(b.holding_no));
 
   function load() {
     setList(null);
@@ -90,6 +102,56 @@ export function PropertySurveyWorklist({ adminToken }: { adminToken?: string | n
         </button>
       </div>
 
+      {list && list.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3">
+          <div>
+            <label className="mb-1 block text-xs text-slate-500" htmlFor="sw-ward">
+              Ward
+            </label>
+            <select
+              id="sw-ward"
+              value={ward}
+              onChange={(e) => setWard(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">All wards</option>
+              {wards.map((w) => (
+                <option key={w} value={w}>
+                  Ward {w}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            onClick={() => setPrinting(true)}
+            disabled={!ward}
+            title={ward ? undefined : "Choose a ward first"}
+            className="inline-flex items-center gap-1.5 rounded-md border border-nnm-blue px-4 py-2 text-sm font-semibold text-nnm-blue disabled:opacity-50"
+          >
+            <Printer className="h-4 w-4" /> Ward list (print / Excel)
+          </button>
+          {!ward && <p className="text-xs text-slate-500">Choose a ward to print or download its list for the field.</p>}
+        </div>
+      )}
+      {printing && ward && (
+        <SurveyWardListPrint
+          list={{
+            title: tab === "to_be_surveyed" ? "Property survey list" : "Surveyed holdings - awaiting finalisation",
+            subtitle: `Ward ${ward} · ${printRows.length} holding${printRows.length === 1 ? "" : "s"}`,
+            columns: ["Holding no.", "Old holding no.", "Owner", "Address", "Why"],
+            rows: printRows.map((p) => [
+              p.holding_no,
+              p.old_holding_no ?? "",
+              p.owner_name,
+              p.address,
+              p.resurvey_required ? `Resurvey - ${p.resurvey_reason ?? "area / floor details missing"}` : "Historical ARV only",
+            ]),
+            fileName: `ward-${ward}-property-survey-list`,
+          }}
+          onClose={() => setPrinting(false)}
+        />
+      )}
+
       {error && (
         <div role="alert" className="mb-5 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -102,11 +164,11 @@ export function PropertySurveyWorklist({ adminToken }: { adminToken?: string | n
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading…
         </div>
-      ) : list.length === 0 ? (
+      ) : shown.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-400">Nothing here right now.</div>
       ) : (
         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-          {list.map((p) => (
+          {shown.map((p) => (
             <div key={p.holding_no} className="p-4">
               <div className="flex items-center justify-between">
                 <div>
