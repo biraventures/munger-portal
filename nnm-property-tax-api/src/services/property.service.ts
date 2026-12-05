@@ -9,13 +9,13 @@ import { calculateRebateOrLateFee, calculateSolidWasteCharge, userChargeOptional
 import { assertNoMissingTaxYears, summarizeArrears } from "./arrears.service";
 import { parseYearStartOrNull } from "../utils/assessmentYear";
 import { num } from "../utils/num";
-import { SOLID_WASTE_RATE } from "../constants/taxRates";
+import { solidWasteMonthlyRate } from "../constants/taxRates";
 import type { PropertyRow, PropertySearchResult } from "../types/property.types";
 
 /** Solid waste user type is mandatory unless the holding is a registered Bulk Waste Generator. */
 export function isSolidWasteTypeMissing(property: Pick<PropertyRow, "is_bwg" | "solid_waste_charge_type">): boolean {
   if (property.is_bwg) return false;
-  return SOLID_WASTE_RATE[String(property.solid_waste_charge_type || "").trim()] === undefined;
+  return solidWasteMonthlyRate(property.solid_waste_charge_type) === undefined;
 }
 
 /**

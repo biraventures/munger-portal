@@ -3,7 +3,7 @@ import {
   LATE_FEE_MONTHLY_PCT_BEFORE_2013,
   LATE_FEE_MONTHLY_PCT_FROM_2013,
   LATE_FEE_RATE_CHANGE_DATE,
-  SOLID_WASTE_RATE,
+  solidWasteMonthlyRate,
 } from "../constants/taxRates";
 import { num } from "../utils/num";
 import { parseYearStartOrNull } from "../utils/assessmentYear";
@@ -16,7 +16,7 @@ const UNKNOWN_PAID_TILL_YEAR_START = 2025;
 export function annualSolidWasteCharge(property: Pick<PropertyRow, "is_bwg" | "solid_waste_charge_type">): number {
   // A holding registered as a Bulk Waste Generator handles its own waste, so no solid waste user charge applies at all.
   if (property.is_bwg) return 0;
-  const monthlyRate = SOLID_WASTE_RATE[String(property.solid_waste_charge_type || "").trim()];
+  const monthlyRate = solidWasteMonthlyRate(property.solid_waste_charge_type);
   if (monthlyRate === undefined) return 0;
   return monthlyRate * 12;
 }

@@ -8,6 +8,7 @@ import { computeStageYears } from "./computeStageYears.service";
 import { regenerateAutomaticTaxHistoryStages } from "./automaticTaxHistory.service";
 import { PARTIALLY_KNOWN_ROAD_TYPE_FOR_SOLVE } from "../constants/taxRates";
 import { ApiError } from "../utils/ApiError";
+import { solidWasteTypeForArea } from "../constants/taxRates";
 import { num } from "../utils/num";
 import type { FloorRow, PropertyRow } from "../types/property.types";
 import type { NewEntryPropertyInput } from "../types/newEntry.types";
@@ -80,12 +81,19 @@ export async function saveNewEntryProperty(input: NewEntryPropertyInput, operato
     }
   }
 
+  // Shops and marriage halls are charged by size: the slab follows the built-up area.
+  const swType = input.solidWasteChargeType
+    ? solidWasteTypeForArea(
+        input.solidWasteChargeType,
+        floors.reduce((t, f) => t + Number(f.buildupSqft || 0), 0),
+      )
+    : null;
   const draftProperty = {
     road_type: roadType,
     area_sqft: String(input.areaSqft),
     rain_water_harvesting: Boolean(input.rainWaterHarvesting),
     assessment_year: input.assessmentYear,
-    solid_waste_charge_type: input.solidWasteChargeType ?? null,
+    solid_waste_charge_type: swType,
     solid_waste_months: input.solidWasteMonths ?? 12,
     is_bwg: Boolean(input.isBwg),
     is_slum: Boolean(input.isSlum),
@@ -151,7 +159,7 @@ export async function saveNewEntryProperty(input: NewEntryPropertyInput, operato
       vacantAreaSqft: input.vacantAreaSqft ?? 0,
       rainWaterHarvesting: Boolean(input.rainWaterHarvesting),
       arrearTax: input.arrearTax ?? 0,
-      solidWasteChargeType: input.solidWasteChargeType ?? null,
+      solidWasteChargeType: swType,
       solidWasteMonths: input.solidWasteMonths ?? 12,
       solidWasteCharge,
       isBwg: Boolean(input.isBwg),

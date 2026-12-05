@@ -7,6 +7,7 @@ import { regenerateAutomaticTaxHistoryStages } from "./automaticTaxHistory.servi
 import { classifyPropertyChange, TIER_FINAL_STAGE } from "./changeClassification.service";
 import { calculateTax } from "./taxCalculation.service";
 import { annualSolidWasteCharge } from "./charges.service";
+import { solidWasteTypeForArea } from "../constants/taxRates";
 import { ApiError } from "../utils/ApiError";
 import { exemptionDraftFields } from "../utils/taxExemption";
 import { parseYearStartOrNull } from "../utils/assessmentYear";
@@ -62,6 +63,11 @@ export async function applyPropertySave(holdingNo: string, input: PropertySaveIn
   }
   // The per-floor statements are not floor data.
   input = { ...input, floors: input.floors.map(({ source: _s, change: _c, ...f }) => f) };
+  // Shops and marriage halls are charged by size: the slab follows the built-up area of the floors in use.
+  if (input.solidWasteChargeType) {
+    const builtUp = input.floors.filter((f) => !f.closingYear).reduce((t, f) => t + Number(f.buildupSqft || 0), 0);
+    input = { ...input, solidWasteChargeType: solidWasteTypeForArea(input.solidWasteChargeType, builtUp) };
+  }
   // Transport-only fields never go into the record or its history.
   delete input.premisesPhotoBase64;
   delete input.premisesPhotoMimeType;

@@ -37,7 +37,11 @@ const floorName = (v: string) => FLOOR_LABELS.find((l) => l.value === v)?.label 
 function suggestSolidWaste(floors: FloorInput[]): string {
   const uses = new Set(floors.map((f) => f.usageType));
   if (uses.size === 1 && uses.has("Residential")) return "Residential House";
-  if ([...uses].some((u) => u.startsWith("shops"))) return "Shop";
+  if ([...uses].some((u) => u.startsWith("shops") || u.includes("shop"))) {
+    // Shops are charged by size: up to / above 1000 sq ft built-up.
+    const total = floors.reduce((t, f) => t + Number(f.buildupSqft || 0), 0);
+    return total > 1000 ? "Shop (above 1000 sq ft)" : "Shop (upto 1000 sq ft)";
+  }
   return "";
 }
 
