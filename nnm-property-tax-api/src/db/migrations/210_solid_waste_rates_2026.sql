@@ -2,8 +2,9 @@
 -- (src/constants/taxRates.ts SOLID_WASTE_RATE). Every holding is moved from its earlier user type to the new one:
 --   Shop                                  -> Shop (upto / above 1000 sq ft), by built-up area of the floors in use
 --   Marriage hall, festival hall, ...     -> Small / Medium / Large marriage hall (upto 4000 / 8000 / above), by area
---   Restaurant / hotel, star hotel, commercial / government office / coaching / education, SMEs, godown / cold storage
+--   Restaurant / hotel, star hotel, commercial / government office / coaching / education, SMEs
 --                                         -> Other commercial establishment, Mall, Hotel, Bank
+--   Godown, cold storage                  -> Godown, warehouse
 --   Pvt and government nursery            -> Private primary school
 --   Clinic, dispensary, laboratory        -> Private clinic
 --   Hospital (either size)                -> Private nursing home, Hospital
@@ -37,7 +38,7 @@ UPDATE properties
          WHEN 'Star hotel/ equivalent hotel' THEN 'Other commercial establishment, Mall, Hotel, Bank'
          WHEN 'Commercial office, government office, insurance office, coaching, education instt' THEN 'Other commercial establishment, Mall, Hotel, Bank'
          WHEN 'SMEs generating 10 Kg waste per day' THEN 'Other commercial establishment, Mall, Hotel, Bank'
-         WHEN 'Godown , Cold storage' THEN 'Other commercial establishment, Mall, Hotel, Bank'
+         WHEN 'Godown , Cold storage' THEN 'Godown, warehouse'
          WHEN 'Pvt and government nursery' THEN 'Private primary school'
          WHEN 'Clinic, Dispensary, Laboratory' THEN 'Private clinic'
          WHEN 'Hospital (upto 50 beds)' THEN 'Private nursing home, Hospital'
@@ -55,6 +56,7 @@ UPDATE properties
          WHEN 'Residential House' THEN 30
          WHEN 'Shop (upto 1000 sq ft)' THEN 40
          WHEN 'Shop (above 1000 sq ft)' THEN 50
+         WHEN 'Godown, warehouse' THEN 100
          WHEN 'Other commercial establishment, Mall, Hotel, Bank' THEN 180
          WHEN 'State / Central non-commercial institution' THEN 500
          WHEN 'Private primary school' THEN 100
@@ -72,7 +74,7 @@ UPDATE properties
        END END
  WHERE solid_waste_charge_type IS NOT NULL
    AND trim(solid_waste_charge_type) IN (
-     'Residential House', 'Shop (upto 1000 sq ft)', 'Shop (above 1000 sq ft)', 'Other commercial establishment, Mall, Hotel, Bank',
+     'Residential House', 'Shop (upto 1000 sq ft)', 'Shop (above 1000 sq ft)', 'Godown, warehouse', 'Other commercial establishment, Mall, Hotel, Bank',
      'State / Central non-commercial institution', 'Private primary school', 'Private middle school', 'Private high school',
      'Private clinic', 'Private nursing home, Hospital', 'Small marriage hall (upto 4000 sq ft)',
      'Medium marriage hall (upto 8000 sq ft)', 'Large marriage hall (above 8000 sq ft)', 'BPL House/ Slum', 'Street Vendor',
