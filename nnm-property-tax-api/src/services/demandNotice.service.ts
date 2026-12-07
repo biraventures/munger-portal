@@ -1,3 +1,4 @@
+import { pool } from "../config/db";
 import { propertyRepository } from "../repositories/property.repository";
 import { withEffectivePaidTill } from "./paidYearGuard.service";
 import { demandNoticeRepository } from "../repositories/demandNotice.repository";
@@ -206,8 +207,26 @@ export async function generateDemandNotice(
   // outstanding, however that came about.
   const previousUnsettled = await demandNoticeRepository.findUnsettledForHolding(holdingNo);
   // keepReminderCount: the same demand re-issued (e.g. without the user charge, at the owner's choice online) - not a reminder.
+  // Reminders count only notices actually served (signed receiving copy uploaded): since the dues were last cleared, the
+  // next notice is one reminder after the latest-numbered notice that was served; notices never distributed do not
+  // count. So until a receiving copy is uploaded the next notice stays the 1st Reminder (Dec 2026: many earlier notices
+  // were never distributed).
+  const lastServedReminder =
+    part || previousUnsettled.length === 0
+      ? null
+      : (
+          await pool.query<{ n: number | null }>(
+            `SELECT max(d.reminder_number)::int AS n
+               FROM demand_notices d
+               JOIN demand_notice_receiving_copies rc ON rc.demand_no = d.demand_no
+              WHERE d.holding_no = $1 AND d.settled = FALSE AND d.cancelled = FALSE
+                AND d.notice_date > COALESCE((SELECT max(notice_date) FROM demand_notices WHERE holding_no = $1 AND settled = TRUE), '-infinity')`,
+            [holdingNo],
+          )
+        ).rows[0]?.n ?? null;
+  const lastReminder = Math.max(0, ...previousUnsettled.map((n) => n.reminder_number));
   const reminderNumber =
-    !part && previousUnsettled.length > 0 ? Math.max(...previousUnsettled.map((n) => n.reminder_number)) + (options?.keepReminderCount ? 0 : 1) : 0;
+    part || previousUnsettled.length === 0 ? 0 : options?.keepReminderCount ? lastReminder : lastServedReminder === null ? 1 : lastServedReminder + 1;
   const previousUnsettledDemandNos = previousUnsettled.length > 0 ? previousUnsettled.map((n) => n.demand_no).join(", ") : null;
   const reminderLabel = reminderNumber > 0 ? `${ordinal(reminderNumber)} Reminder` : null;
   const previousUnsettledDemandNosFormatted = previousUnsettled.map((n) => formatDocNumber(n.demand_no, "Demand", n.notice_date));
