@@ -1,5 +1,6 @@
 import { assertNoDiscrepancyPending } from "./discrepancyHold.service";
 import { approvedPaymentsFor } from "./historicalPayment.service";
+import { oldReceiptsForHistory } from "./oldTaxReceipt.service";
 import { pool } from "../config/db";
 import { assertSolidWasteReady } from "./solidWasteGuard.service";
 import { assertDocumentsForCollection } from "./holdingDocuments.service";
@@ -452,6 +453,20 @@ export async function listPaymentHistory(holdingNo: string): Promise<PaymentHist
     cancellationPending: false,
     historical: true,
   }));
+  // Old bills (paid earlier, entered by the Tax Daroga) - no receipt of this system to reprint.
+  for (const b of await oldReceiptsForHistory(holdingNo)) {
+    old.push({
+      receiptNo: `OLD-${b.id}`,
+      formattedReceiptNo: b.bill_no,
+      date: dmy(b.bill_date),
+      amountReceived: b.total_paid,
+      paymentMode: `Old bill (${b.year_from}-${b.year_from + 1}${b.year_to > b.year_from ? ` to ${b.year_to}-${b.year_to + 1}` : ""})`,
+      cancelled: false,
+      cancelledReason: null,
+      cancellationPending: false,
+      historical: true,
+    });
+  }
   return [...txns.map((t) => ({
     cancelled: t.cancelled,
     cancelledReason: t.cancelled_reason,

@@ -575,6 +575,20 @@ export default function AdminDashboardPage() {
                 </Link>
               )}
 
+              {showHistoricalPayments && (
+                <Link href="/admin/old-tax-receipts" className={cardClass}>
+                  <span className={iconWrapClass}>
+                    <Receipt className="h-6 w-6" strokeWidth={1.8} />
+                  </span>
+                  <h3 className="mb-1.5 text-base font-semibold text-slate-900">Old Tax Bills</h3>
+                  <p className="text-sm text-slate-500">
+                    {admin.role === "tax_daroga"
+                      ? "Tax paid earlier on a bill never entered here: enter the bill (number, date, years, then ARV, amount) and settle those years."
+                      : "Old tax bills entered by the Tax Daroga - bills paid earlier that settled years on a holding."}
+                  </p>
+                </Link>
+              )}
+
               <DashboardGroup id="mutation" title="Mutation" description="Mutation approvals, online mutation applications and new holding requests." icon={<FileClock className="h-6 w-6" strokeWidth={1.8} />} highlight={(myStagePendingCount ?? 0) > 0 || (actsOnNewHolding && (newHoldingWaiting ?? 0) > 0)}>
                 {showMutationApprovals && (
                   <Link href="/admin/change-requests" className={deskCardClass(myStagePendingCount)}>

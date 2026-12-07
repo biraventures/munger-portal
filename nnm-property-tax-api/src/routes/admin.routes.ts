@@ -368,6 +368,8 @@ import {
   postRecordService,
 } from "../controllers/shopRentNotice.controller";
 
+import { getOldReceiptHolding, getOldReceiptProof, getRecentOldReceipts, postOldReceipt } from "../controllers/oldTaxReceipt.controller";
+
 export const adminRouter = Router();
 
 adminRouter.use(requireAdmin);
@@ -1118,6 +1120,13 @@ adminRouter.post("/trade-license-applications/:id/reject", requireTlApprover, po
 
 // Pre-2011 ARV from the old demand register (migration 146): Tax Daroga enters, City Manager approves.
 const requirePre2011View = requireAdminRole("tax_daroga", "city_manager", "deputy_commissioner", "commissioner");
+// Old tax bills paid earlier but never entered here: the Tax Daroga records the bill and its years are settled
+// (oldTaxReceipt.service.ts); the City Manager, DMC and Commissioner see them.
+const requireOldReceiptView = requireAdminRole("tax_daroga", "city_manager", "deputy_commissioner", "commissioner");
+adminRouter.get("/old-tax-receipts/recent", requireOldReceiptView, getRecentOldReceipts);
+adminRouter.get("/old-tax-receipts/holding/:holdingNo", requireOldReceiptView, getOldReceiptHolding);
+adminRouter.post("/old-tax-receipts/holding/:holdingNo", requireAdminRole("tax_daroga"), postOldReceipt);
+adminRouter.get("/old-tax-receipts/:id/proof", requireOldReceiptView, getOldReceiptProof);
 // Historical part payments on old holdings: Tax Daroga records, City Manager approves (historicalPayment.service.ts).
 const requireHistoricalView = requireAdminRole("tax_daroga", "city_manager", "deputy_commissioner", "commissioner");
 adminRouter.get("/historical-payments/holding/:holdingNo", requireHistoricalView, getHistoricalHolding);
