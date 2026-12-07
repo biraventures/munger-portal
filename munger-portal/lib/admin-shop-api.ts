@@ -938,6 +938,18 @@ export interface ShopReport {
     resolved_notes: string | null;
     resolved_at: string | null;
   }[];
+  /** Rent notice service by the Stall Prabhari (shop rent notices). */
+  noticeServices?: {
+    id: number;
+    demand_no: string;
+    outcome: "served" | "refused" | "disputed" | "shop_closed" | "other_person";
+    other_person_name: string | null;
+    notes: string | null;
+    served_on: string;
+    recorded_by_name: string;
+    followup_notice_no: string | null;
+    followup_received: boolean;
+  }[];
   agreementRequests?: {
     id: number;
     requested_by: string;

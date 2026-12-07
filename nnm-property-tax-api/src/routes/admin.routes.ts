@@ -356,6 +356,18 @@ import {
   postTlSurvey,
 } from "../controllers/tradeLicenseNotice.controller";
 
+import {
+  getFollowupNotice,
+  getMarketShops,
+  getMarketSummary,
+  getServiceFile,
+  getServiceHistory,
+  postFollowupReceiving,
+  postGenerateNotices,
+  postNoticesForPrint,
+  postRecordService,
+} from "../controllers/shopRentNotice.controller";
+
 export const adminRouter = Router();
 
 adminRouter.use(requireAdmin);
@@ -644,6 +656,18 @@ adminRouter.get("/shop-agreement-document-requests", requirePublicationStageRole
 adminRouter.get("/shop-agreement-document-requests/:id/file", requirePublicationStageRole, getShopAgreementDocumentRequestFile);
 adminRouter.post("/shop-agreement-document-requests/:id/approve", requirePublicationStageRole, approveShopAgreementDocumentRequestHandler);
 adminRouter.post("/shop-agreement-document-requests/:id/reject", requirePublicationStageRole, rejectShopAgreementDocumentRequestHandler);
+// Shop rent notices: the Stall Prabhari issues, prints (two to a sheet), serves and records the service; the City
+// Manager, DMC and Commissioner see it. Market-wise agreement summary on the shop-wise report.
+const requireShopRentNoticeRole = requireAdminRole("stall_prabhari", "city_manager", "deputy_commissioner", "commissioner");
+adminRouter.get("/shop-rent-notices/market-summary", requireShopRentNoticeRole, getMarketSummary);
+adminRouter.get("/shop-rent-notices/shops", requireShopRentNoticeRole, getMarketShops);
+adminRouter.post("/shop-rent-notices/generate", requireAdminRole("stall_prabhari"), postGenerateNotices);
+adminRouter.post("/shop-rent-notices/print", requireShopRentNoticeRole, postNoticesForPrint);
+adminRouter.post("/shop-rent-notices/:demandNo/service", requireAdminRole("stall_prabhari"), postRecordService);
+adminRouter.get("/shop-rent-notices/followup/:id", requireShopRentNoticeRole, getFollowupNotice);
+adminRouter.post("/shop-rent-notices/followup/:id/receiving", requireAdminRole("stall_prabhari"), postFollowupReceiving);
+adminRouter.get("/shop-rent-notices/service/:id/file", requireShopRentNoticeRole, getServiceFile);
+adminRouter.get("/shop-rent-notices/history/:shopNo", requireShopRentNoticeRole, getServiceHistory);
 // Every shop's agreement PDF (approved, or still in review) in one view-only register.
 adminRouter.get(
   "/shop-agreement-documents",

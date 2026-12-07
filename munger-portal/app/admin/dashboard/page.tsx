@@ -1122,7 +1122,7 @@ export default function AdminDashboardPage() {
                 )}
               </DashboardGroup>
 
-              <DashboardGroup id="shop-records" title="Shop Records" description="Shop inspection, shop-wise report, agreement documents, flagged shops, bulk upload and manage shops." icon={<ShoppingBag className="h-6 w-6" strokeWidth={1.8} />} highlight={false}>
+              <DashboardGroup id="shop-records" title="Shop Records" description="Shop inspection, shop-wise report, rent notices, agreement documents, flagged shops, bulk upload and manage shops." icon={<ShoppingBag className="h-6 w-6" strokeWidth={1.8} />} highlight={false}>
                 {showShopInspection && (
                   <Link href="/admin/shop-inspection" className={cardClass}>
                     <span className={iconWrapClass}>
@@ -1139,6 +1139,19 @@ export default function AdminDashboardPage() {
                     </span>
                     <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop-wise Report</h3>
                     <p className="text-sm text-slate-500">Every shop, filterable by market - open one for full details, agreement history, and to flag issues.</p>
+                  </Link>
+                )}
+                {showShopAgreementDocuments && (
+                  <Link href="/admin/shop-rent-notices" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <Receipt className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Rent Notices</h3>
+                    <p className="text-sm text-slate-500">
+                      {admin.role === "stall_prabhari"
+                        ? "Market-wise: issue rent notices, print (with receiving copy), record the service and follow-up notices."
+                        : "Market-wise rent notices issued by the Stall Prabhari and how their service went."}
+                    </p>
                   </Link>
                 )}
                 {showShopAgreementDocuments && (

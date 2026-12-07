@@ -94,6 +94,28 @@ body {
 }
 
 /* The trade licence print view (components/trade-license/print-licence-button.tsx): only the licence is printed. */
+@page rent-notice {
+  size: A4 portrait;
+  margin: 0;
+}
+
+/* Shop rent notices (components/shop-rent-notice/rent-notice-sheets.tsx): one A4 sheet per notice, nothing else. */
+@media print {
+  body.printing-rent-notices > *:not(.rent-notice-root) {
+    display: none !important;
+  }
+  body.printing-rent-notices .rent-notice-root,
+  body.printing-rent-notices .rent-notice-root * {
+    visibility: visible !important;
+  }
+  body.printing-rent-notices .rent-notice-sheet {
+    page: rent-notice;
+    height: 296mm;
+    overflow: hidden;
+    break-after: page;
+  }
+}
+
 @page survey-list {
   size: A4 landscape;
   margin: 8mm;

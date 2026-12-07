@@ -9,6 +9,7 @@ import { searchShopByShopNo } from "../services/shopSearch.service";
 import { listShopDemandHistory } from "../services/shopRentDemand.service";
 import { listShopPaymentHistory } from "../services/shopRentPayment.service";
 import { listEscalationPeriodsForShop } from "../services/shopRentEscalationPeriod.service";
+import { serviceHistory } from "../services/shopRentNotice.service";
 import { ApiError } from "../utils/ApiError";
 
 const shopNoParamSchema = z.object({ shopNo: z.string().trim().min(1).max(32) });
@@ -33,7 +34,7 @@ export const getShopReportHandler = asyncHandler(async (req: Request, res: Respo
   // Everything else about the shop, so the report is complete in one place: rent due now, every demand notice and
   // receipt, inspections, violation notices, rent escalation periods and agreement change requests.
   const q = async <T>(sql: string): Promise<T[]> => (await pool.query(sql, [shopNo])).rows as T[];
-  const [agreements, editRequests, flags, search, demands, payments, escalationPeriods, inspections, violations, agreementRequests] =
+  const [agreements, editRequests, flags, search, demands, payments, escalationPeriods, inspections, violations, agreementRequests, noticeServices] =
     await Promise.all([
       shopAgreementRepository.listByShopNo(shopNo),
       shopEditRequestRepository.list({ shopNo }),
@@ -46,6 +47,7 @@ export const getShopReportHandler = asyncHandler(async (req: Request, res: Respo
       q(`SELECT id, violation_category, description, issued_by, issued_date, status, resolved_notes, resolved_at FROM shop_violation_notices WHERE shop_no = $1 ORDER BY issued_date DESC`),
       q(`SELECT id, requested_by, requested_at, status, change_reason, current_stage, reviewed_by, reviewed_role, reviewed_at, review_notes, revert_comment
            FROM shop_agreement_change_requests WHERE shop_no = $1 ORDER BY requested_at DESC`),
+      serviceHistory(shopNo),
     ]);
 
   res.status(200).json({
@@ -60,5 +62,6 @@ export const getShopReportHandler = asyncHandler(async (req: Request, res: Respo
     inspections,
     violations,
     agreementRequests,
+    noticeServices,
   });
 });

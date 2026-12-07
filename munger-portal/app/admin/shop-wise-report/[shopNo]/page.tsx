@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AlertCircle, CheckCircle2, Flag, Loader2, Store } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
+import { OUTCOME_LABELS } from "@/lib/shop-rent-notice-api";
 import { ShopAgreementDocumentView } from "@/components/admin/shop-agreement-document-view";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS } from "@/lib/admin-auth";
@@ -252,6 +253,31 @@ export default function ShopWiseReportDetailPage() {
                 </table>
               )}
             </section>
+
+            {/* Service of rent notices */}
+            {!!report.noticeServices?.length && (
+              <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="mb-4 text-sm font-semibold text-slate-700">Service of Rent Notices ({report.noticeServices.length})</h2>
+                <table className="w-full text-xs">
+                  <thead className="text-left text-slate-400"><tr><th className="py-1">Notice</th><th>Date</th><th>What happened</th><th>Follow-up notice</th><th>By</th></tr></thead>
+                  <tbody>
+                    {report.noticeServices.map((s) => (
+                      <tr key={s.id} className="border-t border-slate-100 align-top">
+                        <td className="py-1 font-mono">#{s.demand_no}</td>
+                        <td>{s.served_on}</td>
+                        <td>
+                          {OUTCOME_LABELS[s.outcome]}
+                          {s.other_person_name ? ` - ${s.other_person_name}` : ""}
+                          {s.notes ? <span className="block text-slate-500">{s.notes}</span> : null}
+                        </td>
+                        <td>{s.followup_notice_no ? `${s.followup_notice_no}${s.followup_received ? " (served)" : " (not served yet)"}` : "-"}</td>
+                        <td>{s.recorded_by_name}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
 
             {/* Rent escalation */}
             {!!report.escalationPeriods?.length && (
