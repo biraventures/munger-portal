@@ -20,15 +20,17 @@ export type ApprovalTier = "minor" | "significant" | "mutation" | "use_change";
  *                floor count unchanged, misc cost/rebate, etc.)
  *   significant — up to Mutation Nodal Clerk (floors added/removed,
  *                any floor's area changed, total plot area changed)
- *   mutation    — full chain, up to Municipal Commissioner (owner name
+ *   mutation    — full chain, up to the City Manager (owner name
  *                changed — this always wins over anything else changed
  *                alongside it)
+ *   use_change  — Tax Daroga -> City Manager
+ * (Dec 2026: every mutation approval ends with the City Manager.)
  */
 export const TIER_FINAL_STAGE: Record<ApprovalTier, AdminRole> = {
   minor: "tax_daroga",
   significant: "mutation_nodal_clerk",
-  mutation: "commissioner",
-  use_change: "deputy_commissioner",
+  mutation: "city_manager",
+  use_change: "city_manager",
 };
 
 export const TIER_LABELS: Record<ApprovalTier, string> = {
@@ -54,7 +56,7 @@ export function classifyPropertyChange(existingProperty: PropertyRow, existingFl
   }
 
   // A floor's use changing, or any floor change applied to past years (back-dated or a correction), alters arrears:
-  // Tax Daroga -> City Manager -> Deputy Commissioner.
+  // Tax Daroga -> City Manager.
   if (floorsDiffer(existingFloors, input.floors)) {
     const plan = floorPlanOf(existingFloors, input);
     if (plan) {

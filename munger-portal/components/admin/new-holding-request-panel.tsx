@@ -6,7 +6,6 @@ import {
   approveRequest,
   assignRequest,
   darogaForward,
-  dmcForward,
   fetchStaffRequest,
   fyOptions,
   openRequestDocument,
@@ -462,30 +461,8 @@ export function NewHoldingRequestPanel({
         {rejectBlock(true, false)}
       </>
     );
-  } else if (role === "deputy_commissioner" && r.status === "at_dmc") {
-    action = (
-      <>
-        <div className={`${box} border-green-200 bg-green-50/50`}>
-          <label className={lbl}>Your comments (required)</label>
-          <textarea value={comments} onChange={(e) => setComments(e.target.value)} rows={2} maxLength={500} className={inp} />
-          <button
-            onClick={() => {
-              if (comments.trim().length < 3) return setError("Write your comments.");
-              run(async () => {
-                await dmcForward(r.id, comments.trim());
-                return `${r.application_no} forwarded to the Commissioner.`;
-              });
-            }}
-            disabled={busy}
-            className="rounded-md bg-green-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
-          >
-            Forward to Commissioner
-          </button>
-        </div>
-        {rejectBlock(false, true)}
-      </>
-    );
-  } else if (role === "commissioner" && r.status === "at_commissioner") {
+  } else if ((role === "deputy_commissioner" && r.status === "at_dmc") || (role === "commissioner" && r.status === "at_commissioner")) {
+    // The DMC approves and creates the holding (Dec 2026); a request left with the Commissioner from before can still be approved there.
     action = (
       <>
         <div className={`${box} border-green-200 bg-green-50/50`}>

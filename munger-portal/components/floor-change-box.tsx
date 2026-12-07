@@ -8,7 +8,7 @@ import { snapshotOfRow, type FloorFormState, type FloorSnapshot } from "@/compon
  * details - the past is not rewritten) or "correction" (it was always so); a recorded floor that is gone says from
  * when it no longer exists (or that it never existed); a new row is either a new floor (built from year ___) or part
  * of a recorded floor (a split - e.g. part of the ground floor became a shop). One reason for the whole edit.
- * A change of use, or anything back-dated / corrected, goes Tax Daroga -> City Manager -> Deputy Commissioner and needs
+ * A change of use, or anything back-dated / corrected, goes Tax Daroga -> City Manager and needs
  * a photo of the premises. The server enforces the same rules (utils/floorTimeline.ts planFloorChanges).
  */
 

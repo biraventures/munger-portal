@@ -131,7 +131,7 @@ export default function NewHoldingRequestPage() {
             <p className="max-w-2xl text-[17px] text-white/80">
               For a house or building that has never been assessed for holding tax. Give the details of the property and upload the documents
               and photos. The Tax Daroga checks that no holding already exists and enters it in the demand register, a Tax Surveyor verifies it at
-              the site, and after the DMC the Commissioner approves the new holding. Holding tax is due from the year of construction. One mobile number can be used for at most two requests.{" "}
+              the site, and the DMC approves the new holding. Holding tax is due from the year of construction. One mobile number can be used for at most two requests.{" "}
               <Link href="/new-holding/view" className="font-semibold text-nnm-gold underline">
                 View / correct / track my request
               </Link>

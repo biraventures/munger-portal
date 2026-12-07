@@ -332,7 +332,6 @@ import {
   postApprove as postNewHoldingApprove,
   postAssign as postNewHoldingAssign,
   postDarogaForward as postNewHoldingDarogaForward,
-  postDmcForward as postNewHoldingDmcForward,
   postFieldReport as postNewHoldingFieldReport,
   postReject as postNewHoldingReject,
   postReturn as postNewHoldingReturn,
@@ -944,9 +943,8 @@ adminRouter.get("/new-holding-requests/:id/documents/:docId/file", requireNewHol
 adminRouter.post("/new-holding-requests/:id/assign", requireAdminRole("tax_daroga"), postNewHoldingAssign);
 adminRouter.post("/new-holding-requests/:id/field-report", requireAdminRole("tax_surveyor"), postNewHoldingFieldReport);
 adminRouter.post("/new-holding-requests/:id/daroga-forward", requireAdminRole("tax_daroga"), postNewHoldingDarogaForward);
-adminRouter.post("/new-holding-requests/:id/dmc-forward", requireAdminRole("deputy_commissioner"), postNewHoldingDmcForward);
 adminRouter.post("/new-holding-requests/:id/send-back", requireAdminRole("deputy_commissioner", "commissioner"), postNewHoldingSendBack);
-adminRouter.post("/new-holding-requests/:id/approve", requireAdminRole("commissioner"), postNewHoldingApprove);
+adminRouter.post("/new-holding-requests/:id/approve", requireAdminRole("deputy_commissioner", "commissioner"), postNewHoldingApprove);
 adminRouter.post("/new-holding-requests/:id/return", requireAdminRole("tax_daroga"), postNewHoldingReturn);
 adminRouter.post(
   "/new-holding-requests/:id/reject",

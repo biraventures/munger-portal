@@ -74,7 +74,7 @@ export function FloorChangeSummary({
   return (
     <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm text-slate-800">
       <p className="font-semibold text-amber-900">
-        {useChange ? "Change of use / back-dated floor change - Tax Daroga → City Manager → Deputy Commissioner" : "Floor change"}
+        {useChange ? "Change of use / back-dated floor change - Tax Daroga → City Manager" : "Floor change"}
       </p>
       {lines.length > 0 && (
         <ul className="mt-2 space-y-1.5">

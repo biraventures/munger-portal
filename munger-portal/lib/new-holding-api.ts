@@ -350,7 +350,6 @@ export const assignRequest = (id: string, body: { registerOldHoldingNo: string; 
 export const submitFieldReport = (id: string, body: FieldReportBody) => staffPost<{ ok: true }>(`${id}/field-report`, body, "Could not save the field report.");
 export const darogaForward = (id: string, body: CreateHoldingBody & { remarks: string; solidWasteChargeType: string; isSlum: boolean }) =>
   staffPost<{ ok: true }>(`${id}/daroga-forward`, body, "Could not forward the request.");
-export const dmcForward = (id: string, remarks: string) => staffPost<{ ok: true }>(`${id}/dmc-forward`, { remarks }, "Could not forward the request.");
 export const sendBackToDaroga = (id: string, remarks: string) => staffPost<{ ok: true }>(`${id}/send-back`, { remarks }, "Could not send the request back.");
 export const approveRequest = (id: string, remarks: string | null) => staffPost<{ holdingNo: string }>(`${id}/approve`, { remarks }, "Could not approve the request.");
 export const returnRequest = (id: string, remarks: string) => staffPost<{ ok: true }>(`${id}/return`, { remarks }, "Could not send the request back.");

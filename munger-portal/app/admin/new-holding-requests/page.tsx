@@ -112,8 +112,8 @@ export default function NewHoldingRequestsPage() {
         <p className="mb-5 text-sm text-slate-500">
           Requests from the public for properties never assessed. <b>Tax Daroga</b> checks that no holding exists (possible matches are
           listed), enters the property in the offline demand register and gives its old holding number, choosing a <b>Tax Surveyor</b> →
-          field report → <b>Tax Daroga</b>&apos;s comments → <b>DMC</b> → <b>Commissioner</b>, whose approval creates the holding with the
-          next MMC- number. Until the Tax Daroga acts, the applicant can still correct the request.
+          field report → <b>Tax Daroga</b>&apos;s comments → <b>DMC</b>, whose approval creates the holding with the next MMC- number. Until
+          the Tax Daroga acts, the applicant can still correct the request.
         </p>
 
         {pending && (

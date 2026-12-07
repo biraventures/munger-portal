@@ -67,7 +67,7 @@ export default function ChangeRequestsPage() {
       <main className="mx-auto max-w-5xl px-6 py-10">
         <MutationPendingSummary highlight={admin.role} />
         <h1 className="mb-1 text-2xl font-semibold text-slate-900">Mutation Approvals</h1>
-        <p className="mb-3 text-sm text-slate-500">Property changes move through Tax Daroga → Mutation Nodal Clerk → City Manager/DMC → Commissioner.</p>
+        <p className="mb-3 text-sm text-slate-500">Property changes move through Tax Daroga → (Tax Surveyor, for an owner change) → Mutation Nodal Clerk → City Manager. A change of use or back-dated floor change goes Tax Daroga → City Manager. Every mutation ends with the City Manager.</p>
 
         {stageCounts && (
           <p className="mb-6 text-xs text-slate-500">

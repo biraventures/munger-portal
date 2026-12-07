@@ -18,10 +18,12 @@ import type { FloorInput } from "../types/propertySave.types";
  * Requests from the public for a holding to be created for a property that was never assessed (migration 140).
  *
  *   draft --submit--> submitted --Tax Daroga: demand register no. + surveyor--> at_surveyor --field report-->
- *   daroga_review --Tax Daroga's comments--> at_dmc --DMC--> at_commissioner --approved--> created (new MMC- holding)
+ *   daroga_review --Tax Daroga's comments--> at_dmc --DMC approves--> created (new MMC- holding)
  *
- *   The Tax Daroga can send it back to the applicant (returned -> resubmitted -> submitted); the DMC / Commissioner can
- *   send it back to the Tax Daroga; the Tax Daroga, DMC or Commissioner can turn it down (rejected).
+ *   (Dec 2026: the DMC approves and creates the holding - no Commissioner stage; migration 211 moved any request waiting
+ *   with the Commissioner back to the DMC.)
+ *   The Tax Daroga can send it back to the applicant (returned -> resubmitted -> submitted); the DMC can send it back to
+ *   the Tax Daroga; the Tax Daroga or DMC can turn it down (rejected).
  *
  * The applicant can view the request with the application number and mobile number, and correct it while it is
  * 'submitted' (not yet processed by the Tax Daroga) or 'returned' (sent back to them).
@@ -388,7 +390,7 @@ const STATUS_TEXT: Record<NewHoldingRequestRow["status"], string> = {
   returned: "Sent back to you for correction - open the request with your mobile number and correct it",
   at_surveyor: "Field verification by the Tax Surveyor",
   daroga_review: "With the Tax Daroga after the field verification",
-  at_dmc: "With the Deputy Municipal Commissioner",
+  at_dmc: "With the Deputy Municipal Commissioner for approval",
   at_commissioner: "With the Municipal Commissioner for approval",
   created: "Holding created",
   rejected: "Not accepted",
@@ -877,14 +879,6 @@ export async function darogaForward(id: string, input: VerifiedDetails & { remar
   });
 }
 
-/** DMC: comments -> Commissioner. */
-export async function dmcForward(id: string, remarks: string, viewer: Viewer) {
-  requireRole(viewer, "deputy_commissioner");
-  await staffRow(id, viewer);
-  await move(id, ["at_dmc"], "at_commissioner");
-  await recordEvent(id, "dmc_forwarded", viewer.displayName, viewer.role, remarks.trim().slice(0, 500));
-}
-
 /** DMC / Commissioner: back to the Tax Daroga for a re-check (he forwards it again with his comments). */
 export async function sendBackToDaroga(id: string, remarks: string, viewer: Viewer) {
   requireRole(viewer, "deputy_commissioner", "commissioner");
@@ -922,14 +916,15 @@ export async function rejectRequest(id: string, remarks: string, existingHolding
 }
 
 /**
- * Commissioner's final approval: the holding is created with the next MMC- number, the demand register's number as its
+ * DMC's final approval: the holding is created with the next MMC- number, the demand register's number as its
  * old holding number, and the details as verified by the Tax Daroga. Tax is due from the year of construction.
  */
 export async function approveAndCreate(id: string, remarks: string | null, viewer: Viewer): Promise<{ holdingNo: string }> {
-  requireRole(viewer, "commissioner");
+  requireRole(viewer, "deputy_commissioner", "commissioner");
   await staffRow(id, viewer);
+  const from: NewHoldingRequestRow["status"] = viewer.role === "commissioner" ? "at_commissioner" : "at_dmc";
   // Claimed first so two clicks cannot create two holdings; put back if creation fails.
-  const row = await move(id, ["at_commissioner"], "created", { handled_by: viewer.displayName, handled_at: new Date() });
+  const row = await move(id, [from], "created", { handled_by: viewer.displayName, handled_at: new Date() });
   try {
     const v = (row.verified_details ?? {}) as Partial<VerifiedDetails>;
     const ward = normalizeWard(v.ward ?? row.ward);
@@ -978,7 +973,7 @@ export async function approveAndCreate(id: string, remarks: string | null, viewe
     await recordEvent(row.id, "created", viewer.displayName, viewer.role, remarks?.trim().slice(0, 500) || null, { holdingNo: result.holdingNo, registerOldHoldingNo: oldNo });
     return { holdingNo: result.holdingNo };
   } catch (err) {
-    await pool.query(`UPDATE new_holding_requests SET status = 'at_commissioner' WHERE id = $1 AND status = 'created' AND new_holding_no IS NULL`, [row.id]);
+    await pool.query(`UPDATE new_holding_requests SET status = $2 WHERE id = $1 AND status = 'created' AND new_holding_no IS NULL`, [row.id, from]);
     throw err;
   }
 }

@@ -84,7 +84,8 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
  * applies the change; not every request needs to reach the end of this
  * list.
  */
-export const APPROVAL_STAGE_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "deputy_commissioner", "commissioner"];
+/** The mutation chain (Dec 2026: it ends with the City Manager - no DMC / Commissioner stage; migration 211). */
+export const APPROVAL_STAGE_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "city_manager"];
 /** Every desk a property change can wait at, for the "pending at each desk" counts - the mutation chain plus the City
  * Manager, who has changes of use / back-dated floor changes (USE_CHANGE_STAGE_ORDER). Display only, not routing. */
 export const PENDING_DESK_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "city_manager", "deputy_commissioner", "commissioner"];
@@ -93,8 +94,8 @@ export const PENDING_DESK_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "m
  * The next desk. The Tax Surveyor's field report is part of a MUTATION only (owner change, migration 140); every other
  * edit goes from the Tax Daroga straight to the Mutation Nodal Clerk.
  */
-/** A change of use / back-dated floor change: Tax Daroga -> City Manager -> Deputy Commissioner. */
-export const USE_CHANGE_STAGE_ORDER: AdminRole[] = ["tax_daroga", "city_manager", "deputy_commissioner"];
+/** A change of use / back-dated floor change: Tax Daroga -> City Manager (final). */
+export const USE_CHANGE_STAGE_ORDER: AdminRole[] = ["tax_daroga", "city_manager"];
 
 export function nextApprovalStage(stage: AdminRole, tier?: string | null): AdminRole | null {
   const order =
