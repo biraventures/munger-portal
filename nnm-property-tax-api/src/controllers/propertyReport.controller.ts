@@ -15,6 +15,7 @@ import { propertyFieldVerificationRepository } from "../repositories/propertyFie
 import { collectionIssueRepository } from "../repositories/collectionIssue.repository";
 import { getDisputeStatus } from "../services/propertyDispute.service";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { correctionsForHolding } from "../services/paymentDateCorrection.service";
 import { ApiError } from "../utils/ApiError";
 
 /** A small, distinct row shape for the search box - not the full PropertySearchResult, since this is only used to find a holding number to open. */
@@ -132,6 +133,7 @@ export const getPropertyReportHandler = asyncHandler(async (req: Request, res: R
       .then((r) => r.rows),
     getHoldingDocumentStatus(holdingNo),
   ]);
+  const paymentCorrections = await correctionsForHolding(holdingNo);
 
   res.status(200).json({
     ...propertyResult,
@@ -151,6 +153,7 @@ export const getPropertyReportHandler = asyncHandler(async (req: Request, res: R
     onlineOrders,
     receivingCopies,
     documentStatus,
+    paymentCorrections,
   });
 });
 

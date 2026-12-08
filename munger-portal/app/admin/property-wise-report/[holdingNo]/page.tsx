@@ -69,6 +69,14 @@ export default function PropertyWiseReportDetailPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load this property's report."));
   }, [admin, holdingNo]);
 
+  const [info, setInfo] = useState<string | null>(null);
+  function reloadAfter(msg: string) {
+    setInfo(msg);
+    fetchPropertyReport(holdingNo)
+      .then(setReport)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not reload the report."));
+  }
+
   if (!admin) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Loading…</div>;
   }
@@ -278,7 +286,12 @@ export default function PropertyWiseReportDetailPage() {
             </section>
 
             {/* Payments and demand notices */}
-            <PropertyTaxLedger report={report} />
+            {info && (
+              <p role="status" className="mb-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                {info}
+              </p>
+            )}
+            <PropertyTaxLedger report={report} role={admin.role} onChanged={reloadAfter} />
 
             {/* Audit trail - creation + edits */}
             <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">

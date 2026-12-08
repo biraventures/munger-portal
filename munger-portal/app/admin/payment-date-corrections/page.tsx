@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, Search } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { getAdminToken } from "@/lib/admin-auth";
@@ -93,19 +93,6 @@ export default function PaymentDateCorrectionsPage() {
   const [list, setList] = useState<Correction[] | null>(null);
   const [ids, setIds] = useState<Set<number>>(new Set());
   const [remarks, setRemarks] = useState("");
-  const [one, setOne] = useState({
-    receiptNo: "",
-    found: null as null | {
-      receipt_no: string;
-      holding_no: string;
-      owner_name: string | null;
-      txn_date: string;
-      amount: number;
-      pending: boolean;
-    },
-    newDate: "",
-    reason: "",
-  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -236,7 +223,7 @@ export default function PaymentDateCorrectionsPage() {
         <h1 className="mb-1 text-2xl font-semibold text-slate-900">Payment Corrections (date / year paid for)</h1>
         <p className="mb-5 text-sm text-slate-500">
           {isTd
-            ? "Ask for the correct date of a recorded payment, or record the year(s) a receipt paid for. Receipts of the initial upload whose date looks wrong are listed with the likely correct date (day and month swapped) filled in; receipts that do not say the year are listed under 'Year not recorded'. Check against the counter register. The Municipal Commissioner approves, and the receipt is corrected."
+            ? "Ask for the correct date of a recorded payment, or record the year(s) a receipt paid for - from here, or from the Payments section of a holding's Property-wise Report (open the holding and use 'Correct date / year' against the receipt). Receipts of the initial upload whose date looks wrong are listed with the likely correct date (day and month swapped) filled in; receipts that do not say the year are listed under 'Year not recorded'. Check against the counter register. The Municipal Commissioner approves, and the receipt is corrected."
             : "Corrections of recorded payments asked for by the Tax Daroga - a wrong date, or the year(s) a receipt paid for. Approving changes the receipt (the day's collection and reports follow the corrected date)."}
         </p>
 
@@ -263,63 +250,6 @@ export default function PaymentDateCorrectionsPage() {
 
         {tab === "doubtful" && isTd && (
           <>
-            <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4">
-              <h2 className="mb-2 text-sm font-semibold text-slate-700">Correct any receipt</h2>
-              <div className="flex flex-wrap items-end gap-2">
-                <input
-                  value={one.receiptNo}
-                  onChange={(e) => setOne({ ...one, receiptNo: e.target.value })}
-                  placeholder="Receipt no."
-                  aria-label="Receipt number"
-                  className={inp}
-                />
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      const f = await call<NonNullable<typeof one.found>>("GET", `/receipt/${encodeURIComponent(one.receiptNo.trim())}`);
-                      setOne({ ...one, found: f, newDate: "", reason: "" });
-                      return `Receipt ${f.receipt_no}: ${f.holding_no}, ${rs(f.amount)}, recorded on ${dmy(f.txn_date)}${f.pending ? " (a correction is already waiting)" : ""}.`;
-                    })
-                  }
-                  className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-3 py-1 text-xs font-semibold text-white"
-                >
-                  <Search className="h-3.5 w-3.5" /> Find
-                </button>
-                {one.found && !one.found.pending && (
-                  <>
-                    <input
-                      type="date"
-                      value={one.newDate}
-                      onChange={(e) => setOne({ ...one, newDate: e.target.value })}
-                      aria-label="Correct date"
-                      className={inp}
-                    />
-                    <input
-                      value={one.reason}
-                      onChange={(e) => setOne({ ...one, reason: e.target.value })}
-                      placeholder="Reason"
-                      aria-label="Reason"
-                      className={`${inp} w-72`}
-                    />
-                    <button
-                      onClick={() =>
-                        run(async () => {
-                          const r = await call<{ requested: number; errors: { error: string }[] }>("POST", "", {
-                            items: [{ receiptNo: one.found!.receipt_no, newDate: one.newDate, reason: one.reason }],
-                          });
-                          if (r.errors.length) throw new Error(r.errors[0]!.error);
-                          setOne({ receiptNo: "", found: null, newDate: "", reason: "" });
-                          return "Correction sent to the Municipal Commissioner.";
-                        })
-                      }
-                      className="rounded-md bg-nnm-blue px-3 py-1 text-xs font-semibold text-white"
-                    >
-                      Send for approval
-                    </button>
-                  </>
-                )}
-              </div>
-            </section>
 
             {!doubtful ? (
               <p className="flex items-center gap-2 text-sm text-slate-400">
@@ -391,7 +321,10 @@ export default function PaymentDateCorrectionsPage() {
                             {d.cancelled ? <span className="ml-1 text-red-600">(cancelled)</span> : null}
                           </td>
                           <td className="px-3 py-1.5">
-                            {d.holding_no} <span className="text-slate-500">{d.owner_name}</span>
+                            <a href={`/admin/property-wise-report/${encodeURIComponent(d.holding_no)}`} className="text-nnm-blue underline">
+                              {d.holding_no}
+                            </a>{" "}
+                            <span className="text-slate-500">{d.owner_name}</span>
                           </td>
                           <td className="px-3 py-1.5 text-right">{rs(d.amount)}</td>
                           <td className="px-3 py-1.5 text-red-700">{dmy(d.txn_date)}</td>
@@ -498,7 +431,10 @@ export default function PaymentDateCorrectionsPage() {
                           </td>
                           <td className="px-3 py-1.5 font-mono">{d.receipt_no}</td>
                           <td className="px-3 py-1.5">
-                            {d.holding_no} <span className="text-slate-500">{d.owner_name}</span>
+                            <a href={`/admin/property-wise-report/${encodeURIComponent(d.holding_no)}`} className="text-nnm-blue underline">
+                              {d.holding_no}
+                            </a>{" "}
+                            <span className="text-slate-500">{d.owner_name}</span>
                           </td>
                           <td className="px-3 py-1.5">{dmy(d.txn_date)}</td>
                           <td className="px-3 py-1.5 text-right">{rs(d.amount)}</td>
@@ -629,7 +565,10 @@ export default function PaymentDateCorrectionsPage() {
                         )}
                         <td className="px-3 py-1.5 font-mono">{c.receipt_no}</td>
                         <td className="px-3 py-1.5">
-                          {c.holding_no} <span className="text-slate-500">{c.owner_name}</span>
+                          <a href={`/admin/property-wise-report/${encodeURIComponent(c.holding_no)}`} className="text-nnm-blue underline">
+                            {c.holding_no}
+                          </a>{" "}
+                          <span className="text-slate-500">{c.owner_name}</span>
                         </td>
                         <td className="px-3 py-1.5 text-right">{rs(c.amount)}</td>
                         <td className="px-3 py-1.5">

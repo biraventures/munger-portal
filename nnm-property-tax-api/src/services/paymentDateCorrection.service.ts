@@ -178,6 +178,17 @@ export async function listCorrections(status: "pending" | "decided") {
   return rows;
 }
 
+/** Every correction asked for on a holding's receipts (newest first) - shown against each payment in the property report. */
+export async function correctionsForHolding(holdingNo: string) {
+  const { rows } = await pool.query(
+    `SELECT id, receipt_no, kind, to_char(new_date, 'YYYY-MM-DD') AS new_date, year_from, year_to, reason, status,
+            requested_by_name, requested_at, decided_by_name, decided_at, decision_remarks
+       FROM payment_date_corrections WHERE holding_no = $1 ORDER BY requested_at DESC`,
+    [holdingNo],
+  );
+  return rows;
+}
+
 export async function pendingCount(): Promise<number> {
   const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM payment_date_corrections WHERE status = 'pending'`);
   return rows[0]?.n ?? 0;
