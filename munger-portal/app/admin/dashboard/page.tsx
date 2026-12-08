@@ -308,7 +308,8 @@ export default function AdminDashboardPage() {
   const showShopRateReport = !isGisOnlyRole && !isNarrowlyScopedRole;
   const showShopsPendingPublication = canApproveShopPublication;
   const showShopEditApprovals = canApproveShopPublication;
-  const showShopAgreementDocumentRequests = canApproveShopPublication;
+  // Shop agreements are approved directly by the Municipal Commissioner (the Stall Prabhari sees what is waiting).
+  const showShopAgreementDocumentRequests = admin.role === "commissioner" || admin.role === "stall_prabhari";
   const showDemandReceiptActions = canApproveDemandActions;
   const showBulkUploadShops = isCommissioner;
   const showManageShops = isCommissioner;
@@ -1084,8 +1085,12 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <FileClock className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreement Document Approvals</h3>
-                    <p className="text-sm text-slate-500">Review uploaded/changed agreement PDFs waiting on your stage.</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreement Approvals</h3>
+                    <p className="text-sm text-slate-500">
+                      {admin.role === "commissioner"
+                        ? "Agreements uploaded by the Stall Prabhari - approve to save them permanently."
+                        : "Agreements you uploaded that are waiting for the Municipal Commissioner."}
+                    </p>
                   </Link>
                 )}
                 {showShopsPendingPublication && (
@@ -1188,8 +1193,12 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <FileClock className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreement Documents</h3>
-                    <p className="text-sm text-slate-500">View every uploaded agreement PDF - approved, or still in review.</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreements</h3>
+                    <p className="text-sm text-slate-500">
+                      {admin.role === "stall_prabhari"
+                        ? "Upload agreements (number, date, PDF) and see every agreement saved for each shop."
+                        : "Every agreement saved for each shop, and those waiting for approval."}
+                    </p>
                   </Link>
                 )}
                 {showShopFlags && (

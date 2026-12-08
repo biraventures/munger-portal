@@ -23,9 +23,9 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 export interface MarketSummaryRow {
   market: string;
   total: number;
-  with_agreement: number;
-  in_approval: number;
-  without_agreement: number;
+  with_document: number;
+  awaiting_approval: number;
+  without_document: number;
 }
 
 export type ServiceOutcome = "served" | "refused" | "disputed" | "shop_closed" | "other_person";

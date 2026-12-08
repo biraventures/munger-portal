@@ -14,6 +14,8 @@ import {
   getShopAgreementDocumentFile,
   getShopAgreementDocumentPendingRequest,
   getShopAgreementDocumentPendingFile,
+  listShopAgreementDocumentsHandler,
+  getShopAgreementDocumentFileById,
 } from "../controllers/shopAgreementDocument.controller";
 import {
   getEscalationPeriods,
@@ -88,6 +90,8 @@ shopRouter.get("/:shopNo/agreement-document", requireOperatorOrAdmin, getShopAgr
 shopRouter.get("/:shopNo/agreement-document/file", requireOperatorOrAdmin, getShopAgreementDocumentFile);
 shopRouter.get("/:shopNo/agreement-document/pending-request", requireOperatorOrAdmin, getShopAgreementDocumentPendingRequest);
 shopRouter.get("/:shopNo/agreement-document/pending-request/file", requireOperatorOrAdmin, getShopAgreementDocumentPendingFile);
+shopRouter.get("/:shopNo/agreement-documents", requireOperatorOrAdmin, listShopAgreementDocumentsHandler);
+shopRouter.get("/:shopNo/agreement-documents/:id/file", requireOperatorOrAdmin, getShopAgreementDocumentFileById);
 
 // Rent escalation history - manually entered, always by whoever
 // reviews the shop's paper agreement (operator or admin). See

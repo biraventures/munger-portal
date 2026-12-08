@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { fetchMarketSummary, type MarketSummaryRow } from "@/lib/shop-rent-notice-api";
 
-/** Market - total shops - with agreement - agreement in approval - without any agreement (click a market to pick it). */
+/** Market - total shops - agreement document uploaded (saved) - awaiting the Commissioner's approval - no agreement document (click a market to pick it). */
 export function MarketSummaryTable({ onPick, picked }: { onPick?: (market: string) => void; picked?: string | null }) {
   const [rows, setRows] = useState<MarketSummaryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,9 +37,9 @@ export function MarketSummaryTable({ onPick, picked }: { onPick?: (market: strin
           <tr>
             <th className="px-4 py-2">Market</th>
             <th className="px-4 py-2 text-right">Total shops</th>
-            <th className="px-4 py-2 text-right">With agreement</th>
-            <th className="px-4 py-2 text-right">Agreement in approval</th>
-            <th className="px-4 py-2 text-right">Without any agreement</th>
+            <th className="px-4 py-2 text-right">Agreement document uploaded</th>
+            <th className="px-4 py-2 text-right">Awaiting Commissioner&apos;s approval</th>
+            <th className="px-4 py-2 text-right">No agreement document</th>
           </tr>
         </thead>
         <tbody>
@@ -51,17 +51,17 @@ export function MarketSummaryTable({ onPick, picked }: { onPick?: (market: strin
             >
               <td className="px-4 py-2 font-medium text-slate-800">{r.market}</td>
               <td className="px-4 py-2 text-right">{r.total}</td>
-              <td className="px-4 py-2 text-right text-green-700">{r.with_agreement}</td>
-              <td className="px-4 py-2 text-right text-amber-700">{r.in_approval}</td>
-              <td className="px-4 py-2 text-right text-red-700">{r.without_agreement}</td>
+              <td className="px-4 py-2 text-right text-green-700">{r.with_document}</td>
+              <td className="px-4 py-2 text-right text-amber-700">{r.awaiting_approval}</td>
+              <td className="px-4 py-2 text-right text-red-700">{r.without_document}</td>
             </tr>
           ))}
           <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
             <td className="px-4 py-2">Total</td>
             <td className="px-4 py-2 text-right">{sum("total")}</td>
-            <td className="px-4 py-2 text-right">{sum("with_agreement")}</td>
-            <td className="px-4 py-2 text-right">{sum("in_approval")}</td>
-            <td className="px-4 py-2 text-right">{sum("without_agreement")}</td>
+            <td className="px-4 py-2 text-right">{sum("with_document")}</td>
+            <td className="px-4 py-2 text-right">{sum("awaiting_approval")}</td>
+            <td className="px-4 py-2 text-right">{sum("without_document")}</td>
           </tr>
         </tbody>
       </table>

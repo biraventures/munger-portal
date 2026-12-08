@@ -762,11 +762,13 @@ export interface ShopAgreementDocumentRequestSummary {
   uploaded_by: string;
   uploaded_at: string;
   status: "pending" | "approved" | "rejected";
-  current_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner";
+  current_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | "commissioner";
   decided_at: string | null;
   rejected_by: string | null;
   rejected_role: string | null;
   rejection_reason: string | null;
+  agreement_number?: string | null;
+  agreement_date?: string | null;
 }
 
 /** Every pending agreement-document request currently sitting at the calling admin's own stage - empty for any role outside the 3-stage chain. */
@@ -1024,6 +1026,8 @@ export interface AdminShopAgreementPendingRequest {
   file_name: string;
   status: string;
   current_stage: AdminRole;
+  agreement_number?: string | null;
+  agreement_date?: string | null;
   uploaded_by?: string;
   uploaded_at?: string;
 }
@@ -1054,15 +1058,69 @@ export async function fetchAdminShopAgreementBlobUrl(shopNo: string, pending = f
 export interface ShopAgreementDocumentRegisterRow {
   shop_no: string;
   market_name: string | null;
+  approved_id?: number | null;
   approved_file_name: string | null;
   approved_file_size: number | null;
   approved_uploaded_by: string | null;
   approved_uploaded_at: string | null;
+  approved_agreement_number?: string | null;
+  approved_agreement_date?: string | null;
+  approved_by?: string | null;
+  agreement_count?: number;
   pending_file_name: string | null;
   pending_file_size: number | null;
   pending_uploaded_by: string | null;
   pending_uploaded_at: string | null;
-  pending_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | null;
+  pending_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | "commissioner" | null;
+  pending_agreement_number?: string | null;
+  pending_agreement_date?: string | null;
+}
+
+/** One saved (approved, permanent) agreement of a shop. */
+export interface ShopAgreementDoc {
+  id: number;
+  shop_no: string;
+  file_name: string;
+  file_size: number;
+  uploaded_by: string;
+  uploaded_at: string;
+  agreement_number: string | null;
+  agreement_date: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+}
+
+/** Every agreement saved for the shop (latest first). */
+export async function fetchShopAgreementDocs(shopNo: string): Promise<ShopAgreementDoc[]> {
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-documents`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the shop's agreements.");
+  return ((await res.json()) as { documents: ShopAgreementDoc[] }).documents;
+}
+
+/** One saved agreement's PDF as an object URL. */
+export async function fetchShopAgreementDocUrl(shopNo: string, id: number): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-documents/${id}/file`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the agreement.");
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Stall Prabhari: uploads an agreement (PDF) with its number and date - for the Municipal Commissioner's approval. */
+export async function uploadShopAgreementDocAdmin(shopNo: string, file: File, agreementNumber: string, agreementDate: string): Promise<void> {
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(new Error("Could not read the file."));
+    r.readAsDataURL(file);
+  });
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-document`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ fileName: file.name, fileDataBase64: base64, agreementNumber, agreementDate }),
+  });
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({}));
+    throw new Error((b as { error?: string }).error || "Could not upload the agreement.");
+  }
 }
 
 export async function fetchShopAgreementDocumentRegister(q?: string): Promise<ShopAgreementDocumentRegisterRow[]> {

@@ -13,7 +13,7 @@ import {
   type ShopAgreementDocumentRequestSummary,
 } from "@/lib/admin-shop-api";
 
-const REVIEW_ROLES = ["stall_prabhari", "city_manager", "deputy_commissioner"];
+const REVIEW_ROLES = ["commissioner", "stall_prabhari"];
 
 export default function ShopAgreementDocumentRequestsPage() {
   const admin = useAdminGuard();
@@ -104,10 +104,10 @@ export default function ShopAgreementDocumentRequestsPage() {
       <AdminHeader admin={admin} />
 
       <main className="mx-auto max-w-3xl px-6 py-10">
-        <h1 className="mb-1 text-2xl font-semibold text-slate-900">Shop Agreement Document Approvals</h1>
+        <h1 className="mb-1 text-2xl font-semibold text-slate-900">Shop Agreement Approvals</h1>
         <p className="mb-6 text-sm text-slate-500">
-          An uploaded agreement PDF (new or changed) moves through Stall Prabhari → City Manager → Deputy Commissioner before it
-          becomes the shop&apos;s live document. Showing requests waiting on your stage.
+          Agreements uploaded by the Stall Prabhari, with their agreement number and date. The Municipal Commissioner approves them
+          directly; an approved agreement is saved permanently and added to the shop&apos;s agreements (never replacing an earlier one).
         </p>
 
         {error && (
@@ -121,7 +121,7 @@ export default function ShopAgreementDocumentRequestsPage() {
           <p className="text-sm text-slate-400">Loading…</p>
         ) : requests.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-400">
-            Nothing waiting on your review right now.
+            No agreement is waiting for approval.
           </div>
         ) : (
           <div className="space-y-4">
@@ -131,7 +131,9 @@ export default function ShopAgreementDocumentRequestsPage() {
                   <div>
                     <p className="text-sm font-semibold text-slate-800">{r.shop_no}</p>
                     <p className="text-xs text-slate-500">
-                      {r.is_change ? "Change to existing document" : "First-time upload"} - by {r.uploaded_by} on{" "}
+                      Agreement No. <b>{r.agreement_number ?? "-"}</b> dated{" "}
+                      {r.agreement_date ? r.agreement_date.slice(0, 10).split("-").reverse().join("-") : "-"}
+                      {r.is_change ? " (a further agreement)" : " (first agreement)"} - uploaded by {r.uploaded_by} on{" "}
                       {new Date(r.uploaded_at).toLocaleDateString("en-IN")}
                     </p>
                   </div>
@@ -145,7 +147,9 @@ export default function ShopAgreementDocumentRequestsPage() {
                   </button>
                 </div>
 
-                {rejectingId === r.id ? (
+                {admin.role !== "commissioner" ? (
+                  <p className="text-xs text-amber-700">Waiting for the Municipal Commissioner&apos;s approval.</p>
+                ) : rejectingId === r.id ? (
                   <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
                     <label className="mb-1 block text-xs font-medium text-slate-600">Reason for rejection</label>
                     <textarea

@@ -665,10 +665,11 @@ adminRouter.post("/shop-edit-requests/:id/reject", requirePublicationStageRole, 
 // Shop agreement document approval - an uploaded (or changed)
 // signed-agreement PDF doesn't become the shop's live document until
 // it clears the same 3-stage review as shop publication above.
-adminRouter.get("/shop-agreement-document-requests", requirePublicationStageRole, listShopAgreementDocumentRequestsHandler);
-adminRouter.get("/shop-agreement-document-requests/:id/file", requirePublicationStageRole, getShopAgreementDocumentRequestFile);
-adminRouter.post("/shop-agreement-document-requests/:id/approve", requirePublicationStageRole, approveShopAgreementDocumentRequestHandler);
-adminRouter.post("/shop-agreement-document-requests/:id/reject", requirePublicationStageRole, rejectShopAgreementDocumentRequestHandler);
+// Shop agreements: uploaded by the Stall Prabhari, approved directly by the Municipal Commissioner (migration 217).
+adminRouter.get("/shop-agreement-document-requests", requireAdminRole("commissioner", "stall_prabhari"), listShopAgreementDocumentRequestsHandler);
+adminRouter.get("/shop-agreement-document-requests/:id/file", requireAdminRole("commissioner", "stall_prabhari"), getShopAgreementDocumentRequestFile);
+adminRouter.post("/shop-agreement-document-requests/:id/approve", requireAdminRole("commissioner"), approveShopAgreementDocumentRequestHandler);
+adminRouter.post("/shop-agreement-document-requests/:id/reject", requireAdminRole("commissioner"), rejectShopAgreementDocumentRequestHandler);
 // Shop rent notices: the Stall Prabhari issues, prints (two to a sheet), serves and records the service; the City
 // Manager, DMC and Commissioner see it. Market-wise agreement summary on the shop-wise report.
 const requireShopRentNoticeRole = requireAdminRole("stall_prabhari", "city_manager", "deputy_commissioner", "commissioner");

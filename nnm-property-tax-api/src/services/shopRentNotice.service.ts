@@ -22,25 +22,28 @@ export type ServiceOutcome = (typeof SERVICE_OUTCOMES)[number];
 
 const NO_MARKET = "(No market)";
 
-/** Market - total shops - with an active agreement - agreement in approval - without any agreement. */
+/**
+ * Market - total shops - agreement document saved (approved by the Commissioner) - agreement document waiting for
+ * approval - no agreement document.
+ */
 export async function marketSummary() {
   const { rows } = await pool.query<{
     market: string;
     total: number;
-    with_agreement: number;
-    in_approval: number;
-    without_agreement: number;
+    with_document: number;
+    awaiting_approval: number;
+    without_document: number;
   }>(
     `WITH s AS (
        SELECT COALESCE(NULLIF(btrim(sh.market_name), ''), '${NO_MARKET}') AS market,
-              EXISTS (SELECT 1 FROM shop_agreements a WHERE a.shop_no = sh.shop_no AND a.status = 'active') AS active,
-              EXISTS (SELECT 1 FROM shop_agreement_change_requests r WHERE r.shop_no = sh.shop_no AND r.status = 'pending') AS pending
+              EXISTS (SELECT 1 FROM shop_agreement_documents d WHERE d.shop_no = sh.shop_no) AS saved,
+              EXISTS (SELECT 1 FROM shop_agreement_document_requests r WHERE r.shop_no = sh.shop_no AND r.status = 'pending') AS pending
          FROM shops sh
      )
      SELECT market, count(*)::int AS total,
-            count(*) FILTER (WHERE active)::int AS with_agreement,
-            count(*) FILTER (WHERE NOT active AND pending)::int AS in_approval,
-            count(*) FILTER (WHERE NOT active AND NOT pending)::int AS without_agreement
+            count(*) FILTER (WHERE saved)::int AS with_document,
+            count(*) FILTER (WHERE NOT saved AND pending)::int AS awaiting_approval,
+            count(*) FILTER (WHERE NOT saved AND NOT pending)::int AS without_document
        FROM s GROUP BY market ORDER BY (market = '${NO_MARKET}'), market`,
   );
   return rows;

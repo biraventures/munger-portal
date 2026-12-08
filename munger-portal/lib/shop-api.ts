@@ -551,6 +551,8 @@ export interface ShopAgreementDocumentMeta {
   file_size: number;
   uploaded_by: string;
   uploaded_at: string;
+  agreement_number?: string | null;
+  agreement_date?: string | null;
 }
 
 export async function fetchShopAgreementDocumentMeta(shopNo: string): Promise<ShopAgreementDocumentMeta | null> {
