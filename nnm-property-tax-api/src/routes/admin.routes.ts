@@ -370,6 +370,8 @@ import {
 
 import { getOldReceiptHolding, getOldReceiptProof, getRecentOldReceipts, postOldReceipt } from "../controllers/oldTaxReceipt.controller";
 
+import { getCorrections, getDoubtful, getReceipt, getYearMissing, postDecide, postRequests } from "../controllers/paymentDateCorrection.controller";
+
 export const adminRouter = Router();
 
 adminRouter.use(requireAdmin);
@@ -1120,6 +1122,14 @@ adminRouter.post("/trade-license-applications/:id/reject", requireTlApprover, po
 
 // Pre-2011 ARV from the old demand register (migration 146): Tax Daroga enters, City Manager approves.
 const requirePre2011View = requireAdminRole("tax_daroga", "city_manager", "deputy_commissioner", "commissioner");
+// Correcting a recorded payment's date: the Tax Daroga requests, the Municipal Commissioner approves directly.
+const requirePaymentDateRole = requireAdminRole("tax_daroga", "commissioner");
+adminRouter.get("/payment-date-corrections/doubtful", requirePaymentDateRole, getDoubtful);
+adminRouter.get("/payment-date-corrections/year-missing", requirePaymentDateRole, getYearMissing);
+adminRouter.get("/payment-date-corrections/receipt/:receiptNo", requirePaymentDateRole, getReceipt);
+adminRouter.get("/payment-date-corrections", requirePaymentDateRole, getCorrections);
+adminRouter.post("/payment-date-corrections", requireAdminRole("tax_daroga"), postRequests);
+adminRouter.post("/payment-date-corrections/decide", requireAdminRole("commissioner"), postDecide);
 // Old tax bills paid earlier but never entered here: the Tax Daroga records the bill and its years are settled
 // (oldTaxReceipt.service.ts); the City Manager, DMC and Commissioner see them.
 const requireOldReceiptView = requireAdminRole("tax_daroga", "city_manager", "deputy_commissioner", "commissioner");

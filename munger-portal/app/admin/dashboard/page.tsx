@@ -24,6 +24,7 @@ import {
   UserCheck,
   ClipboardList,
   Receipt,
+  CalendarClock,
   RotateCcw,
   AlertTriangle,
   List,
@@ -571,6 +572,20 @@ export default function AdminDashboardPage() {
                   </h3>
                   <p className="text-sm text-slate-500">
                     Old holdings paid in parts over the years: record the old payments and settle them year by year from the earliest pending year.
+                  </p>
+                </Link>
+              )}
+
+              {(admin.role === "tax_daroga" || admin.role === "commissioner") && (
+                <Link href="/admin/payment-date-corrections" className={cardClass}>
+                  <span className={iconWrapClass}>
+                    <CalendarClock className="h-6 w-6" strokeWidth={1.8} />
+                  </span>
+                  <h3 className="mb-1.5 text-base font-semibold text-slate-900">Payment Corrections</h3>
+                  <p className="text-sm text-slate-500">
+                    {admin.role === "tax_daroga"
+                      ? "Receipts with a wrong date, or without the year paid for: send the correction for the Commissioner's approval."
+                      : "Approve corrections of recorded payments - a wrong date, or the year paid for - asked for by the Tax Daroga."}
                   </p>
                 </Link>
               )}
