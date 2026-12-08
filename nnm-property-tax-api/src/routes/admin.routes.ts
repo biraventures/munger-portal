@@ -370,7 +370,16 @@ import {
 
 import { getOldReceiptHolding, getOldReceiptProof, getRecentOldReceipts, postOldReceipt } from "../controllers/oldTaxReceipt.controller";
 
-import { getCorrections, getDoubtful, getReceipt, getYearMissing, postDecide, postRequests } from "../controllers/paymentDateCorrection.controller";
+import {
+  getCorrections,
+  getDoubtful,
+  getFlaggedHoldings,
+  getPendingHoldings,
+  getReceipt,
+  getYearMissing,
+  postDecide,
+  postRequests,
+} from "../controllers/paymentDateCorrection.controller";
 
 export const adminRouter = Router();
 
@@ -1126,6 +1135,8 @@ const requirePre2011View = requireAdminRole("tax_daroga", "city_manager", "deput
 const requirePaymentDateRole = requireAdminRole("tax_daroga", "commissioner");
 adminRouter.get("/payment-date-corrections/doubtful", requirePaymentDateRole, getDoubtful);
 adminRouter.get("/payment-date-corrections/year-missing", requirePaymentDateRole, getYearMissing);
+adminRouter.get("/payment-date-corrections/flagged-holdings", requirePropertyReportRole, getFlaggedHoldings);
+adminRouter.get("/payment-date-corrections/pending-holdings", requirePropertyReportRole, getPendingHoldings);
 adminRouter.get("/payment-date-corrections/receipt/:receiptNo", requirePaymentDateRole, getReceipt);
 adminRouter.get("/payment-date-corrections", requirePaymentDateRole, getCorrections);
 adminRouter.post("/payment-date-corrections", requireAdminRole("tax_daroga"), postRequests);

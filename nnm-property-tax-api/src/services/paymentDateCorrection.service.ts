@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import { getCurrentAssessmentYearStartNum } from "../utils/assessmentYear";
@@ -189,9 +190,68 @@ export async function correctionsForHolding(holdingNo: string) {
   return rows;
 }
 
+/**
+ * Holdings to correct: the latest valid payment does not say which year it paid for (no years recorded, no demand
+ * notice, no arrear stages) - flagged so the Tax Daroga records the year (or the date) from the property report.
+ */
+export async function flaggedHoldings(ward?: string | null) {
+  const { rows } = await pool.query(
+    `WITH last AS (
+       SELECT DISTINCT ON (t.holding_no) t.holding_no, t.receipt_no, t.txn_date, t.amount_received, t.demand_no, t.arrear_periods_paid, t.arrear_stages_paid
+         FROM transactions t
+        WHERE NOT t.cancelled AND COALESCE(t.status, 'success') = 'success'
+        ORDER BY t.holding_no, t.txn_date DESC, t.id DESC
+     )
+     SELECT l.holding_no, p.owner_name, p.ward, p.tax_paid_till_year, l.receipt_no,
+            to_char((l.txn_date AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS txn_date, l.amount_received::float8 AS amount,
+            EXISTS (SELECT 1 FROM payment_date_corrections c WHERE c.receipt_no = l.receipt_no AND c.status = 'pending') AS pending
+       FROM last l JOIN properties p ON p.holding_no = l.holding_no
+      WHERE l.demand_no IS NULL AND COALESCE(btrim(l.arrear_periods_paid), '') = '' AND l.arrear_stages_paid IS NULL
+        AND ($1::text IS NULL OR p.ward = $1)
+      ORDER BY p.ward NULLS LAST, l.holding_no
+      LIMIT 5000`,
+    [ward || null],
+  );
+  return rows;
+}
+
+/** Holdings with corrections waiting for the Municipal Commissioner (one row per holding). */
+export async function pendingHoldings() {
+  const { rows } = await pool.query(
+    `SELECT c.holding_no, p.owner_name, p.ward, count(*)::int AS corrections, min(c.requested_at) AS since,
+            string_agg(DISTINCT c.receipt_no, ', ') AS receipts
+       FROM payment_date_corrections c LEFT JOIN properties p ON p.holding_no = c.holding_no
+      WHERE c.status = 'pending'
+      GROUP BY c.holding_no, p.owner_name, p.ward
+      ORDER BY min(c.requested_at)`,
+  );
+  return rows;
+}
+
 export async function pendingCount(): Promise<number> {
   const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM payment_date_corrections WHERE status = 'pending'`);
   return rows[0]?.n ?? 0;
+}
+
+/**
+ * After a receipt's years are recorded: "tax paid till" moves to the last year paid when the receipt follows on from it
+ * (its first year is not after the year after "tax paid till", or "tax paid till" is blank); unpaid demand notices are
+ * then closed. A receipt that leaves a gap of unpaid years does not move it.
+ */
+async function advancePaidTill(client: PoolClient, holdingNo: string, from: number, to: number): Promise<{ moved: boolean; note: string }> {
+  const { rows } = await client.query<{ tax_paid_till_year: string | null }>(`SELECT tax_paid_till_year FROM properties WHERE holding_no = $1 FOR UPDATE`, [holdingNo]);
+  const current = rows[0]?.tax_paid_till_year ?? null;
+  const start = current ? Number(String(current).slice(0, 4)) : null;
+  if (start !== null && Number.isFinite(start) && start >= to) return { moved: false, note: ` Tax paid till stays ${current}.` };
+  if (start !== null && Number.isFinite(start) && from > start + 1)
+    return {
+      moved: false,
+      note: ` Tax paid till stays ${current}: ${start + 1}-${start + 2}${from - 1 > start + 1 ? ` to ${from - 1}-${from}` : ""} is not paid.`,
+    };
+  const label = `${to}-${to + 1}`;
+  await client.query(`UPDATE properties SET tax_paid_till_year = $2 WHERE holding_no = $1`, [holdingNo, label]);
+  await client.query(`UPDATE demand_notices SET superseded = TRUE WHERE holding_no = $1 AND settled = FALSE AND cancelled = FALSE AND superseded = FALSE`, [holdingNo]);
+  return { moved: true, note: ` Tax paid till ${current ?? "blank"} → ${label}.` };
 }
 
 /** Commissioner: approve (the receipt's date changes, keeping its time of day) or reject - one or many at once. */
@@ -227,13 +287,14 @@ export async function decideCorrections(admin: AdminTokenPayload, ids: number[],
       if (approve && c.kind === "year") {
         const years = yearsLabel(c.year_from!, c.year_to!);
         await client.query(`UPDATE transactions SET arrear_periods_paid = $2 WHERE receipt_no = $1`, [c.receipt_no, `Paid for ${years}`]);
+        const moved = await advancePaidTill(client, c.holding_no, c.year_from!, c.year_to!);
         const version = await propertySaveRepository.nextHistoryVersion(c.holding_no, client);
         await propertySaveRepository.insertHistory(
           c.holding_no,
           version,
           "Updated",
           "Year of payment recorded",
-          `Receipt ${c.receipt_no}: paid for ${years}${c.old_years ? ` (was "${c.old_years}")` : ""}. Reason: ${c.reason}. Requested by ${c.requested_by_name}, approved by ${admin.displayName}.`,
+          `Receipt ${c.receipt_no}: paid for ${years}${c.old_years ? ` (was "${c.old_years}")` : ""}.${moved.note} Reason: ${c.reason}. Requested by ${c.requested_by_name}, approved by ${admin.displayName}.`,
           admin.displayName,
           { paymentYearCorrection: { id, receiptNo: c.receipt_no, years, oldYears: c.old_years, reason: c.reason } },
           client,

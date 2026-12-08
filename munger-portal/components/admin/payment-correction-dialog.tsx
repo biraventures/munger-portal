@@ -107,6 +107,12 @@ export function PaymentCorrectionDialog({
             </select>
           </div>
         )}
+        {setYear && (
+          <p className="-mt-2 mb-4 text-[11px] text-slate-500">
+            When approved, &quot;tax paid till&quot; moves to {yearLabel(to)} if this receipt follows on from the year already paid (no
+            unpaid years in between).
+          </p>
+        )}
 
         <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="pc-reason">
           Reason

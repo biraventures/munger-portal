@@ -3,6 +3,8 @@ import { z } from "zod";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
 import {
+  flaggedHoldings,
+  pendingHoldings,
   yearMissingReceipts,
   decideCorrections,
   doubtfulReceipts,
@@ -70,4 +72,15 @@ export const postDecide = asyncHandler(async (req: Request, res: Response) => {
 /** GET /admin/payment-date-corrections/year-missing */
 export const getYearMissing = asyncHandler(async (_req: Request, res: Response) => {
   res.json({ receipts: await yearMissingReceipts() });
+});
+
+/** GET /admin/payment-date-corrections/flagged-holdings?ward= - latest payment without the year paid for. */
+export const getFlaggedHoldings = asyncHandler(async (req: Request, res: Response) => {
+  const ward = typeof req.query.ward === "string" && req.query.ward.trim() ? req.query.ward.trim().slice(0, 16) : null;
+  res.json({ holdings: await flaggedHoldings(ward) });
+});
+
+/** GET /admin/payment-date-corrections/pending-holdings - holdings with corrections awaiting the Commissioner. */
+export const getPendingHoldings = asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ holdings: await pendingHoldings() });
 });
