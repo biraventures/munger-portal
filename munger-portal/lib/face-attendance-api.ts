@@ -51,17 +51,11 @@ export const createFaceChallenge = (staffId: number, purpose: FacePurpose) => ca
 export const submitFacePunch = (challengeId: string, frontImage: string, turnImage: string) =>
   call<FacePunchResult>("POST", "/attendance/face/punch", { challengeId, frontImage, turnImage });
 
-export const submitFaceEnrol = (
-  challengeId: string,
-  frontImage: string,
-  turnImage: string,
-  consent: boolean,
-  differentFrom?: { staffId: number; reason: string },
-) =>
-  call<{ enrolled: true; name: string; reEnrolled: boolean; flagged: boolean }>("POST", "/attendance/face/enrol", {
+/** Registration: 1-3 frames of the one "look straight" step - the server keeps every usable frame. */
+export const submitFaceEnrol = (challengeId: string, images: string[], consent: boolean, differentFrom?: { staffId: number; reason: string }) =>
+  call<{ enrolled: true; name: string; reEnrolled: boolean; flagged: boolean; framesKept?: number }>("POST", "/attendance/face/enrol", {
     challengeId,
-    frontImage,
-    turnImage,
+    images,
     consent,
     differentFrom,
   });

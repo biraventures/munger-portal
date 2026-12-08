@@ -52,6 +52,9 @@ const STRINGS = {
     dupWrongConfirm: "Remove the face enrolled for {name} (it is this worker's face) and enrol it for this worker? {name} will have to be enrolled again with their own face.",
     dupCancel: "Same person on the roster twice - cancel and check the roster",
     flagged: "Face enrolled - flagged as a look-alike for review",
+    enrolStep: "Ask the worker to look straight at the camera, face inside the oval. Hold the phone still - one tap takes 3 photos.",
+    enrolTip: "Face the light (light falling on the face, not behind the worker). Remove cap, mask or dark glasses. Spectacles are fine.",
+    tooDark: "The photo is too dark. Move to better light (face towards a window or light) and take it again.",
   },
   hi: {
     titleIn: "चेहरा जाँच - इन मार्क करें",
@@ -89,6 +92,9 @@ const STRINGS = {
     dupWrongConfirm: "{name} के नाम पर पंजीकृत चेहरा (जो इस कर्मचारी का है) हटाकर इस कर्मचारी के लिए पंजीकृत करें? {name} का पंजीकरण उनके अपने चेहरे से फिर से करना होगा।",
     dupCancel: "रोस्टर में एक ही व्यक्ति दो बार - रद्द करें और रोस्टर जाँचें",
     flagged: "चेहरा पंजीकृत - समान चेहरे के रूप में समीक्षा हेतु चिह्नित",
+    enrolStep: "कर्मचारी को सीधे कैमरे की ओर देखने को कहें, चेहरा अंडाकार घेरे के अंदर रहे। फ़ोन स्थिर रखें - एक बार दबाने पर 3 फ़ोटो लिए जाते हैं।",
+    enrolTip: "चेहरा रोशनी की ओर हो (रोशनी चेहरे पर पड़े, कर्मचारी के पीछे नहीं)। टोपी, मास्क या काला चश्मा हटाएँ। साधारण चश्मा चलेगा।",
+    tooDark: "फ़ोटो बहुत अँधेरी है। अच्छी रोशनी में जाएँ (चेहरा खिड़की या रोशनी की ओर) और फिर से फ़ोटो लें।",
   },
 };
 
@@ -115,6 +121,28 @@ function grab(video: HTMLVideoElement): string {
   return canvas.toDataURL("image/jpeg", 0.85).replace(/^data:image\/jpeg;base64,/, "");
 }
 
+/** Average brightness (0-255) of a frame, from a small copy. */
+function brightness(b64: string): Promise<number> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = 48;
+      c.height = 64;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+      resolve(sum / (d.length / 4));
+    };
+    img.onerror = () => resolve(255);
+    img.src = `data:image/jpeg;base64,${b64}`;
+  });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone, onManual }: FaceCaptureDialogProps) {
   const { lang } = useAttendanceLang();
   const s = STRINGS[lang];
@@ -130,7 +158,7 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   // Enrolment: the face looks like a worker already enrolled - the photos are kept to submit again after the choice.
-  const [turnImg, setTurnImg] = useState<string | null>(null);
+  const [enrolFrames, setEnrolFrames] = useState<string[] | null>(null);
   const [dup, setDup] = useState<(FaceLookAlike & { photo: string | null }) | null>(null);
   const [dupReason, setDupReason] = useState("");
   // "Enrol anyway" chosen on the look-alike screen: kept if the photos have to be taken again.
@@ -185,9 +213,53 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
     }
   }, [step, facing, startCamera, stopCamera]);
 
+  async function submitEnrol(frames: string[]) {
+    try {
+      const r = await submitFaceEnrol(challenge!.challengeId, frames, true, anyway ?? undefined);
+      setMessage(r.flagged ? s.flagged : s.enrolled);
+      setStep("done");
+    } catch (err) {
+      const d = lookAlikeOf(err);
+      if (!d) throw err;
+      const photo = await fetchEnrolmentPhoto(d.other.staffId)
+        .then((r) => r.photo)
+        .catch(() => null);
+      setDup({ ...d, photo });
+      setMessage(err instanceof Error ? err.message : String(err));
+      setStep("duplicate");
+    }
+  }
+
   async function capture() {
     const v = videoRef.current;
     if (!v || !challenge || !v.videoWidth) return;
+    if (purpose === "enrol") {
+      // One step: 3 frames a moment apart - the server keeps every usable one.
+      const frames: string[] = [];
+      setBusy(true);
+      for (let i = 0; i < 3; i++) {
+        if (i > 0) await sleep(350);
+        if (v.videoWidth) frames.push(grab(v));
+      }
+      setBusy(false);
+      setFront(frames[0]!);
+      setEnrolFrames(frames);
+      setStep("checking");
+      stopCamera();
+      try {
+        const light = await Promise.all(frames.map(brightness));
+        if (Math.max(...light) < 45) {
+          setMessage(s.tooDark);
+          setStep("failed");
+          return;
+        }
+        await submitEnrol(frames);
+      } catch (err) {
+        setMessage(err instanceof Error ? err.message : String(err));
+        setStep("failed");
+      }
+      return;
+    }
     const img = grab(v);
     if (step === "front") {
       setFront(img);
@@ -197,37 +269,13 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
     setStep("checking");
     stopCamera();
     try {
-      if (purpose === "enrol") {
-        setTurnImg(img);
-        try {
-          const r = await submitFaceEnrol(challenge.challengeId, front!, img, true, anyway ?? undefined);
-          if (r.flagged) {
-            setMessage(s.flagged);
-            setStep("done");
-            return;
-          }
-        } catch (err) {
-          const d = lookAlikeOf(err);
-          if (!d) throw err;
-          const photo = await fetchEnrolmentPhoto(d.other.staffId)
-            .then((r) => r.photo)
-            .catch(() => null);
-          setDup({ ...d, photo });
-          setMessage(err instanceof Error ? err.message : String(err));
-          setStep("duplicate");
-          return;
-        }
-        setMessage(s.enrolled);
+      const r = await submitFacePunch(challenge.challengeId, front!, img);
+      if (r.verified) {
+        setMessage(`${purpose === "in" ? s.verifiedIn : s.verifiedOut}${r.inTime ? ` (${r.inTime})` : r.outTime ? ` (${r.outTime})` : ""}`);
         setStep("done");
       } else {
-        const r = await submitFacePunch(challenge.challengeId, front!, img);
-        if (r.verified) {
-          setMessage(`${purpose === "in" ? s.verifiedIn : s.verifiedOut}${r.inTime ? ` (${r.inTime})` : r.outTime ? ` (${r.outTime})` : ""}`);
-          setStep("done");
-        } else {
-          setMessage(r.reason ?? s.notVerified);
-          setStep("failed");
-        }
+        setMessage(r.reason ?? s.notVerified);
+        setStep("failed");
       }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -237,7 +285,7 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
 
   /** After the look-alike choice: submit the same photos again (the server kept the session open). */
   async function resolveDuplicate(how: "different" | "wrong") {
-    if (!dup || !challenge || !front || !turnImg) return;
+    if (!dup || !challenge || !enrolFrames) return;
     if (how === "wrong" && !window.confirm(s.dupWrongConfirm.replaceAll("{name}", dup.other.name))) return;
     setBusy(true);
     setError(null);
@@ -245,7 +293,7 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
       if (how === "wrong") await removeFaceEnrolment(dup.other.staffId);
       const choice = how === "different" ? { staffId: dup.other.staffId, reason: dupReason.trim() } : undefined;
       if (choice) setAnyway(choice);
-      const r = await submitFaceEnrol(challenge.challengeId, front, turnImg, true, choice);
+      const r = await submitFaceEnrol(challenge.challengeId, enrolFrames, true, choice);
       setMessage(r.flagged ? s.flagged : s.enrolled);
       setStep("done");
     } catch (err) {
@@ -316,10 +364,15 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
 
         <div className={showVideo && !error ? "" : "hidden"}>
           <p className="mb-2 text-sm font-medium text-slate-800">
-            {step === "front" ? s.step1 : challenge?.direction === "left" ? s.step2Left : s.step2Right}
+            {purpose === "enrol" ? s.enrolStep : step === "front" ? s.step1 : challenge?.direction === "left" ? s.step2Left : s.step2Right}
           </p>
           <div className="relative mb-2 overflow-hidden rounded-lg bg-black">
             <video ref={videoRef} autoPlay playsInline muted className="aspect-[3/4] w-full object-cover" />
+            {purpose === "enrol" && cameraReady && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-[62%] w-[58%] rounded-[50%] border-4 border-dashed border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
+              </div>
+            )}
             {!cameraReady && (
               <div className="absolute inset-0 flex items-center justify-center text-sm text-white/80">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {s.starting}
@@ -336,14 +389,14 @@ export function FaceCaptureDialog({ staffId, staffName, purpose, onClose, onDone
               </div>
             )}
           </div>
-          <p className="mb-3 text-xs text-slate-500">{s.tip}</p>
+          <p className="mb-3 text-xs text-slate-500">{purpose === "enrol" ? s.enrolTip : s.tip}</p>
           <div className="flex gap-2">
             <button
               onClick={capture}
-              disabled={!cameraReady || !challenge}
+              disabled={!cameraReady || !challenge || busy}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-nnm-blue px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
             >
-              <Camera className="h-4 w-4" /> {s.capture}
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} {s.capture}
             </button>
             <button
               onClick={() => {

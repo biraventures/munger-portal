@@ -92,6 +92,8 @@ The defaults for the rest are fine to start with:
 | FACE_MATCH_THRESHOLD_TURNED | 0.75 | similarity needed for the head-turned photo |
 | FACE_FRONT_MAX_YAW | 25 | first photo must be within 25° of straight (phone cameras and the pose estimate read a straight face at 15-25°) |
 | FACE_TURN_MIN_YAW | 20 | head must turn at least 20° |
+| FACE_ENROL_MAX_YAW | 35 | enrolment only: a frame is kept if the head is within 35° of straight |
+| FACE_ENROL_DET_PROB | 0.7 | enrolment only: face-detection confidence needed (daily check uses 0.8) |
 | FACE_YAW_SIGN | 0 | direction check (see step 7); 0 = only checks that the head turned |
 | FACE_PHOTO_RETENTION_DAYS | 90 | punch photos deleted after this; scores and attendance stay |
 
@@ -138,8 +140,9 @@ The site must be opened over **https://mmc.bihar.gov.in** (browsers allow the ca
 ## Day-to-day
 
 - **Enrol** (Dashboard → Face Attendance → Enrol faces): Sanitation Prabhari / APSWMO / Sanitation Officer /
-  Attendance Admin. Explain the purpose to the worker, record consent, take the straight photo and the head-turn
-  photo. A face already enrolled as another worker is refused.
+  Attendance Admin. Explain the purpose to the worker, record consent, then one "look straight" photo step - one tap
+  takes 3 frames and every usable frame is kept (no head-turn at enrolment; the officer is present). It is refused only
+  if no frame has one clear, roughly straight face. A face already enrolled as another worker is shown for a decision.
 - **Mark**: Jamadar from his usual screen (his ward); Prabhari / APSWMO from Face Attendance → Mark attendance
   (any ward). Workers not yet enrolled are marked as before.
 - **Manual mark of an enrolled worker** (camera fault, injury, server down): allowed with a written reason, and

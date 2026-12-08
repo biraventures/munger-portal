@@ -63,6 +63,10 @@ const envSchema = z.object({
   // Liveness: straight photo must be within this many degrees of straight; the turn must move the head at least this much.
   // Phone cameras and the pose estimate read a straight face at 15-25 degrees; the liveness rests on the turn (below).
   FACE_FRONT_MAX_YAW: z.coerce.number().default(25),
+  // Registration only (officer present): a frame is kept if the head is within this angle and the face is detected with
+  // at least this confidence. Looser than the daily check so that fewer registrations are refused.
+  FACE_ENROL_MAX_YAW: z.coerce.number().default(35),
+  FACE_ENROL_DET_PROB: z.coerce.number().min(0.3).max(0.95).default(0.7),
   FACE_TURN_MIN_YAW: z.coerce.number().default(20),
   // Which sign of CompreFace's yaw means "worker turned to their LEFT" in a rear-camera photo: 1 or -1.
   // 0 = check only that the head turned (either way) - use until calibrated (see FACE_ATTENDANCE_SETUP.md).

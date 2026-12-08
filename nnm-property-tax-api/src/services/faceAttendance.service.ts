@@ -8,7 +8,7 @@ import { istDateString } from "../utils/istDate";
 import { fieldStaffRepository } from "../repositories/fieldStaff.repository";
 import { fieldStaffAttendanceRepository } from "../repositories/fieldStaffAttendance.repository";
 import { markStaffIn, markStaffOut } from "./fieldStaffAttendance.service";
-import { addExample, deleteSubject, DET_PROB_TURNED, recognizeTop, verifyAgainst, type FaceResult } from "./compreface";
+import { addExample, deleteExample, deleteSubject, DET_PROB_TURNED, recognizeTop, verifyAgainst, type FaceResult } from "./compreface";
 import type { AttendanceRole, AttendanceTokenPayload } from "../types/attendance.types";
 
 /**
@@ -32,6 +32,10 @@ export const FACE_ENROL_ROLES: AttendanceRole[] = ["sanitation_prabhari", "apswm
 export const FACE_REVIEW_ROLES: AttendanceRole[] = ["apswmo", "sanitation_prabhari", "attendance_admin"];
 
 const CHALLENGE_TTL_MS = 2 * 60 * 1000;
+/** Registration: the consent is read out first, so the photo session stays open longer. */
+const ENROL_CHALLENGE_TTL_MS = 10 * 60 * 1000;
+/** Registration: one tap sends up to this many frames; every usable one is kept. */
+const MAX_ENROL_FRAMES = 3;
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 
 export function faceConfig() {
@@ -123,7 +127,7 @@ export async function createChallenge(user: AttendanceTokenPayload, staffId: num
   }
   const id = crypto.randomUUID();
   const direction = crypto.randomInt(0, 2) === 0 ? "left" : "right";
-  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
+  const expiresAt = new Date(Date.now() + (purpose === "enrol" ? ENROL_CHALLENGE_TTL_MS : CHALLENGE_TTL_MS));
   await pool.query(
     `INSERT INTO face_challenges (id, username, staff_id, purpose, direction, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
     [id, user.username, staffId, purpose, direction, expiresAt],
@@ -285,11 +289,16 @@ export async function guardManualMark(
 
 // ---------------------------------------------------------------------------------------------- enrolment
 
+/**
+ * Registration is done by an officer standing with the worker, so it is kept simple: one "look straight" step, and one
+ * tap sends 2-3 frames taken a moment apart. Every frame with exactly one clear, roughly straight face is kept as an
+ * example (more examples = better daily matching); the registration is refused only if no frame is usable. The head-turn
+ * liveness check stays on the daily In/Out punch.
+ */
 export async function enrolFace(
   user: AttendanceTokenPayload,
   challengeId: string,
-  frontB64: string,
-  turnB64: string,
+  imagesB64: string[],
   consent: boolean,
   /** "Enrol anyway": the officer confirms the face is a different person from the look-alike (e.g. brothers), at any
    *  level of similarity; the reason is optional. The enrolment is flagged for review with the officer's name. */
@@ -298,14 +307,18 @@ export async function enrolFace(
   assertEnabled();
   if (!FACE_ENROL_ROLES.includes(user.role)) throw new ApiError(403, "Your login cannot enrol faces.");
   if (!consent) throw ApiError.badRequest("Record the worker's consent before enrolling the face.");
-  const front = decodeImage(frontB64, "first");
-  const turn = decodeImage(turnB64, "second");
+  if (imagesB64.length === 0) throw ApiError.badRequest("No photo received. Take the photo again.");
+  const frames = imagesB64.slice(0, MAX_ENROL_FRAMES).map((b, i) => decodeImage(b, imagesB64.length > 1 ? `photo ${i + 1}` : "photo"));
   const ch = await claimChallenge(user, challengeId, "enrol");
   const staff = await loadStaff(user, ch.staffId);
 
-  // Same person already enrolled as somebody else? (ghost / duplicate worker)
+  // Same person already enrolled as somebody else? (ghost / duplicate worker) - the closest match over all frames.
   let duplicate: { staffId: number; similarity: number; reason: string } | null = null;
-  const top = await recognizeTop(front);
+  let top: { subject: string; similarity: number } | null = null;
+  for (const f of frames) {
+    const t = await recognizeTop(f);
+    if (t && (!top || t.similarity > top.similarity)) top = t;
+  }
   if (top && top.similarity >= env.FACE_MATCH_THRESHOLD) {
     const { rows } = await pool.query<{ id: string; staff_id: string; name: string; ward_name: string | null; staff_active: boolean; subject: string; photo_path: string | null }>(
       `SELECT e.id, e.staff_id, s.name, w.ward_name, s.active AS staff_active, e.subject, e.photo_path FROM face_enrolments e JOIN field_staff s ON s.id = e.staff_id
@@ -340,24 +353,51 @@ export async function enrolFace(
   }
 
   const subject = `staff-${ch.staffId}-${Date.now()}`;
-  const added: string[] = [];
+  const kept: { id: string; frame: Buffer; yaw: number }[] = [];
+  let lastProblem: string | null = null;
   try {
-    const firstId = await addExample(subject, front);
-    added.push(firstId);
-    const f = single(await verifyAgainst(firstId, front), "first");
-    if (typeof f === "string") throw ApiError.badRequest(f);
-    const t = single(await verifyAgainst(firstId, turn, DET_PROB_TURNED), "second");
-    if (typeof t === "string") throw ApiError.badRequest(t);
-    const v = judge(f, t, ch.direction, false);
-    if (!v.ok) throw ApiError.badRequest(v.reason ?? "Liveness check failed.");
-    if ((t.similarity ?? 0) < env.FACE_MATCH_THRESHOLD_TURNED) throw ApiError.badRequest("The two photos do not look like the same person. Take them again.");
-    added.push(await addExample(subject, turn));
+    // 1. The first frame CompreFace accepts with exactly one, roughly straight face becomes the anchor.
+    let anchor: { id: string; index: number } | null = null;
+    for (let i = 0; i < frames.length && !anchor; i++) {
+      let id: string;
+      try {
+        id = await addExample(subject, frames[i]!, env.FACE_ENROL_DET_PROB);
+      } catch (err) {
+        lastProblem = (err as Error).message;
+        continue;
+      }
+      const f = single(await verifyAgainst(id, frames[i]!, env.FACE_ENROL_DET_PROB), "photo");
+      const problem = typeof f === "string" ? f : enrolFrameProblem(f);
+      if (problem) {
+        lastProblem = problem;
+        await deleteExample(id);
+        continue;
+      }
+      anchor = { id, index: i };
+      kept.push({ id, frame: frames[i]!, yaw: (f as FaceResult).yaw ?? 0 });
+    }
+    if (!anchor) throw ApiError.badRequest(lastProblem ?? "No clear face found in the photo. Take it again in good light, face filling the frame.");
+
+    // 2. Every other usable frame of the same person is kept as an extra example.
+    for (let i = anchor.index + 1; i < frames.length; i++) {
+      const f = single(await verifyAgainst(anchor.id, frames[i]!, env.FACE_ENROL_DET_PROB), "photo");
+      if (typeof f === "string" || enrolFrameProblem(f)) continue;
+      if ((f.similarity ?? 0) < env.FACE_MATCH_THRESHOLD_TURNED) continue; // somebody else moved into the frame
+      try {
+        kept.push({ id: await addExample(subject, frames[i]!, env.FACE_ENROL_DET_PROB), frame: frames[i]!, yaw: f.yaw ?? 0 });
+      } catch {
+        /* frame not accepted - the anchor is enough */
+      }
+    }
   } catch (err) {
     await deleteSubject(subject);
     throw err;
   }
+  const added = kept.map((k) => k.id);
+  // The straightest frame is the photo shown to officers.
+  const best = kept.reduce((a, b) => (Math.abs(b.yaw) < Math.abs(a.yaw) ? b : a));
 
-  const photoPath = await savePhoto("enrol", ch.staffId, front);
+  const photoPath = await savePhoto("enrol", ch.staffId, best.frame);
   const previous = await activeEnrolment(ch.staffId);
   const client = await pool.connect();
   try {
@@ -381,7 +421,17 @@ export async function enrolFace(
   }
   if (previous) await deleteSubject(previous.subject);
   if (duplicate) console.log(`[face] staff ${ch.staffId} enrolled by ${user.username} although it looks like staff ${duplicate.staffId} (${duplicate.similarity}): ${duplicate.reason}`);
-  return { enrolled: true, staffId: ch.staffId, name: staff.name, reEnrolled: Boolean(previous), flagged: Boolean(duplicate) };
+  console.log(`[face] staff ${ch.staffId} enrolled by ${user.username}: ${added.length} of ${frames.length} frames kept`);
+  return { enrolled: true, staffId: ch.staffId, name: staff.name, reEnrolled: Boolean(previous), flagged: Boolean(duplicate), framesKept: added.length };
+}
+
+/** Registration frame check: only a head turned well to one side is refused. */
+function enrolFrameProblem(f: FaceResult): string | null {
+  const yaw = Math.abs(f.yaw ?? 0);
+  if (yaw > env.FACE_ENROL_MAX_YAW) {
+    return `The worker must look straight at the camera (head measured ${Math.round(yaw)}° to one side). Hold the phone straight in front of the face and take the photo again.`;
+  }
+  return null;
 }
 
 export async function removeEnrolment(user: AttendanceTokenPayload, staffId: number) {
