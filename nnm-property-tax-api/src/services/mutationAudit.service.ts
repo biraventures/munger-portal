@@ -280,7 +280,7 @@ export async function buildTimeline(ref: { changeRequestId?: string; application
   const first = ev[0]?.at ?? now;
   const last = holder ? now : ev[ev.length - 1]?.at ?? now;
   const status = cr ? cr.status : app?.status === "rejected" ? "not_accepted" : app?.status === "awaiting_holding" ? "awaiting_holding" : app?.status === "returned" ? "returned" : "pending";
-  const order = ["tax_daroga", "mutation_nodal_clerk", "deputy_commissioner", "commissioner", "correction"];
+  const order = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "city_manager", "deputy_commissioner", "commissioner", "correction"];
   return {
     changeRequestId: cr?.id ?? null,
     applicationId: app?.id ?? null,

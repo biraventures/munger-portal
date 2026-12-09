@@ -53,7 +53,10 @@ export interface TradeLicenseApplicationInput {
  * so a licence can later be matched to its holding), plus Others.
  */
 export const BUSINESS_CATEGORIES: { value: string; label: string }[] = [
-  { value: "shops(less than 250 sq ft)", label: "Shop (less than 250 sq ft)" },
+  {
+    value: "cottage industry/shop(upto 500 sq ft)/Godown(below 1000 sq ft)",
+    label: "Cottage industry / shop (up to 500 sq ft) / godown (below 1000 sq ft)",
+  },
   {
     value: "shops(250 sq ft and above), showroom, shopping mall, cinema, multiplex, dispensary, lab, restaurant, guest house",
     label: "Shop (250 sq ft and above), showroom, mall, cinema, dispensary, lab, restaurant, guest house",
@@ -240,6 +243,8 @@ export interface TradeLicenseApplicationDetail {
     nnm_shop_no: string | null;
     license_issued_on: string | null;
     license_valid_till: string | null;
+    /** TLA_____ (turnover up to Rs 10 lakh) / TLB_____ (above), given at final approval. */
+    license_number?: string | null;
   };
   documents?: TradeLicenseDocument[];
   checklist: {

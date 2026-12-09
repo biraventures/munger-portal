@@ -56,6 +56,8 @@ export interface DemandNoticeData {
     balanceAfterPartPaymentReceipt?: string;
     /** User charge printed once: annual amount and the unpaid period it covers. */
     solidWaste?: { annual: string; fromYear: string; toYear: string; years: number };
+    /** The owner chose not to pay the user charge now: amount and period left out (still due). */
+    solidWasteNotIncluded?: { amount: string; annual: string; fromYear: string; toYear: string; years: number };
   };
 }
 
@@ -75,15 +77,16 @@ export interface DemandNoticeReprintData extends DemandNoticeData {
   cancelledReason: string | null;
 }
 
-/** partYears: make it a part-payment notice clearing only the first N unpaid years. */
-export async function generateDemandNotice(holdingNo: string, partYears?: number): Promise<DemandNoticeData> {
+/** partYears: make it a part-payment notice clearing only the first N unpaid years. withoutSolidWaste: the owner does
+ *  not pay the solid waste user charge now (it is left out and stays due for next time). */
+export async function generateDemandNotice(holdingNo: string, partYears?: number, withoutSolidWaste?: boolean): Promise<DemandNoticeData> {
   const token = getOperatorToken();
   if (!token) throw new Error("Not logged in — please log in again.");
 
   const res = await fetch(`${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/demand-notice`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(partYears ? { partYears } : {}),
+    body: JSON.stringify({ ...(partYears ? { partYears } : {}), ...(withoutSolidWaste ? { withoutSolidWaste: true } : {}) }),
   });
 
   if (!res.ok) {
@@ -102,6 +105,22 @@ export interface UnsettledDemandNotice {
   totalAmountDemanded: string;
   partPayment?: boolean;
   paidThroughYear?: string | null;
+  /** The solid waste user charge in this notice ("0" when none) - paying it is optional. */
+  solidWasteCharge?: string;
+  userChargeOptional?: boolean;
+}
+
+/** The same demand re-issued without the solid waste user charge (paying it is optional); returns the new notice. */
+export async function reissueWithoutUserCharge(holdingNo: string, demandNo: string): Promise<{ demandNo: string; total: number }> {
+  const token = getOperatorToken();
+  if (!token) throw new Error("Not logged in — please log in again.");
+  const res = await fetch(`${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/demand-notices/${encodeURIComponent(demandNo)}/without-user-charge`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Could not prepare the notice without the user charge.");
+  return { demandNo: String(body.demandNo), total: Number(body.totals?.grandTotal) };
 }
 
 /** GET /api/v1/properties/:holdingNo/demand-notices/unsettled — feeds the payment counter's demand-notice picker. */

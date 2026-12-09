@@ -8,7 +8,16 @@ import { useAdminGuard } from "@/lib/use-admin-guard";
 import { fetchFormOptions } from "@/lib/operator-api";
 import { fetchStaffRequests, STATUS_LABEL, WARDS, type PendingCount, type StaffListItem } from "@/lib/new-holding-api";
 
-const ALLOWED = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "deputy_commissioner", "commissioner", "city_manager"];
+const ALLOWED = [
+  "tax_daroga",
+  "tax_surveyor",
+  "mutation_nodal_clerk",
+  "deputy_commissioner",
+  "commissioner",
+  "city_manager",
+  "agency_project_manager",
+  "agency_team_leader",
+];
 /** The status that is waiting for each role's action (the default filter for that login). */
 const MY_STATUS: Record<string, string> = {
   tax_surveyor: "at_surveyor",
@@ -103,8 +112,8 @@ export default function NewHoldingRequestsPage() {
         <p className="mb-5 text-sm text-slate-500">
           Requests from the public for properties never assessed. <b>Tax Daroga</b> checks that no holding exists (possible matches are
           listed), enters the property in the offline demand register and gives its old holding number, choosing a <b>Tax Surveyor</b> →
-          field report → <b>Tax Daroga</b>&apos;s comments → <b>DMC</b> → <b>Commissioner</b>, whose approval creates the holding with the
-          next MMC- number. Until the Tax Daroga acts, the applicant can still correct the request.
+          field report → <b>Tax Daroga</b>&apos;s comments → <b>DMC</b>, whose approval creates the holding with the next MMC- number. Until
+          the Tax Daroga acts, the applicant can still correct the request.
         </p>
 
         {pending && (

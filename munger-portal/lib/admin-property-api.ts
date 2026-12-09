@@ -128,6 +128,8 @@ export interface PropertyReport {
   demandNotices?: ReportDemandNotice[];
   /** Every payment (receipt) of the holding, newest first - cancelled ones included and marked. */
   payments?: ReportPayment[];
+  /** Corrections (date / year paid for) asked for on the holding's receipts. */
+  paymentCorrections?: import("./payment-correction-api").ReportPaymentCorrection[];
   /** Signed receiving copies of demand notices uploaded by Tax Collectors on their field visits. */
   receivingCopies?: {
     id: string;

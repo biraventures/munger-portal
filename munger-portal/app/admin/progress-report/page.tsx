@@ -8,7 +8,8 @@ import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS, type AdminRole } from "@/lib/admin-auth";
 import { fetchProgressReport, fetchReportableOfficers, type ProgressCategory, type ProgressReport } from "@/lib/progress-report-api";
 
-const SUPERVISORS = ["commissioner", "deputy_commissioner", "city_manager"];
+// Can open other officers' reports (the Tax Daroga and the Project Manager: Tax Collectors, Tax Surveyors, MIG Surveyors only).
+const SUPERVISORS = ["commissioner", "deputy_commissioner", "city_manager", "tax_daroga", "agency_project_manager"];
 const input = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-nnm-blue focus:outline-none";
 const TONE: Record<ProgressCategory, string> = {
   collection: "border-green-200 bg-green-50 text-green-800",

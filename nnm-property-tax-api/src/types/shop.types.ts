@@ -75,6 +75,10 @@ export interface ShopAgreementDocumentRow {
   file_size: number;
   uploaded_by: string;
   uploaded_at: Date;
+  agreement_number: string | null;
+  agreement_date: Date | string | null;
+  approved_by: string | null;
+  approved_at: Date | null;
 }
 
 /** Same shape without file_data - for listing/metadata endpoints that shouldn't pull the full PDF bytes into memory just to show upload info. */
@@ -90,7 +94,11 @@ export interface ShopAgreementDocumentRequestRow {
   uploaded_by: string;
   uploaded_at: Date;
   status: "pending" | "approved" | "rejected";
-  current_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner";
+  current_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | "commissioner";
+  agreement_number: string | null;
+  agreement_date: Date | string | null;
+  /** Only set by findFullById (YYYY-MM-DD text, so no timezone shift). */
+  agreement_date_text?: string | null;
   decided_at: Date | null;
   rejected_by: string | null;
   rejected_role: string | null;

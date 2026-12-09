@@ -12,6 +12,7 @@ import {
 } from "@/components/floor-change-box";
 
 import { Plus } from "lucide-react";
+import { FinancialYearSelect } from "@/components/operator/financial-year-select";
 import { FloorRow, makeBlankFloor, type FloorFormState } from "@/components/operator/floor-row";
 
 const inputClass =
@@ -26,6 +27,10 @@ export interface AdminPropertyFormState {
   ownerDeceased: boolean;
   /** The owner does not agree to give Aadhaar details: no Aadhaar number is required. */
   aadhaarRefused: boolean;
+  /** Old holding survey: the owner refused to give the old tax receipt (tax paid till stays as it is). */
+  receiptRefused: boolean;
+  /** Old holding survey: the year tax was paid till, as on the old receipt ("" = not stated). */
+  taxPaidTillYear: string;
   areaSqft: string;
   address: string;
   ward: string;
@@ -48,10 +53,12 @@ export function blankAdminPropertyForm(): AdminPropertyFormState {
     aadhaarNumber: "",
     ownerDeceased: false,
     aadhaarRefused: false,
+    receiptRefused: false,
+    taxPaidTillYear: "",
     areaSqft: "",
     address: "",
     ward: "",
-    assessmentYear: "",
+    assessmentYear: currentAssessmentYear(),
     roadType: "MR",
     holdingCreationYear: "",
     solidWasteChargeType: "",
@@ -70,6 +77,10 @@ export function propertyFormToPayload(form: AdminPropertyFormState): Record<stri
     aadhaarNumber: form.ownerDeceased || form.aadhaarRefused ? null : form.aadhaarNumber.trim() || null,
     ...(form.ownerDeceased ? { ownerDeceased: true } : {}),
     ...(form.aadhaarRefused && !form.ownerDeceased ? { aadhaarRefused: true } : {}),
+    // Tax paid till: set on a survey only where the record has none (or from the old receipt on an old holding survey);
+    // the server keeps it only then.
+    ...(form.receiptRefused ? { receiptRefused: true } : {}),
+    ...(form.taxPaidTillYear ? { taxPaidTillYear: form.taxPaidTillYear } : {}),
     areaSqft: Number(form.areaSqft) || 0,
     address: form.address.trim(),
     ward: form.ward.trim() || null,
@@ -108,6 +119,8 @@ export function propertyFormFromProposedData(data: Record<string, unknown>): Adm
     aadhaarNumber: String(data.aadhaarNumber ?? ""),
     ownerDeceased: data.ownerDeceased === true,
     aadhaarRefused: data.aadhaarRefused === true,
+    receiptRefused: data.receiptRefused === true,
+    taxPaidTillYear: String(data.taxPaidTillYear ?? ""),
     areaSqft: String(data.areaSqft ?? ""),
     address: String(data.address ?? ""),
     ward: String(data.ward ?? ""),
@@ -139,21 +152,57 @@ export function propertyFormFromProposedData(data: Record<string, unknown>): Adm
   };
 }
 
+// Values from old uploads can be stored loosely ("rcc", "Self", "2015-16", an Aadhaar with spaces or "NA"); the form
+// takes them in the form the server accepts, so a dropdown never shows one value while holding another.
+function cleanAadhaar(v: unknown): string {
+  const digits = String(v ?? "").replace(/[\s-]/g, "");
+  return /^\d{12}$/.test(digits) ? digits : "";
+}
+function cleanYear(v: unknown): string {
+  const t = String(v ?? "").trim();
+  const short = /^(\d{4})\s*[-/]\s*(\d{2})$/.exec(t);
+  if (short) return `${short[1]}-${short[1]!.slice(0, 2)}${short[2]}`;
+  const long = /^(\d{4})\s*[-/]\s*(\d{4})$/.exec(t);
+  return long ? `${long[1]}-${long[2]}` : t;
+}
+function cleanRoadType(v: unknown): "PMR" | "MR" | "OR" {
+  const t = String(v ?? "")
+    .trim()
+    .toUpperCase();
+  return t === "PMR" || t === "OR" ? t : "MR";
+}
+function cleanConstType(v: unknown): "RCC" | "Asbestos" | "Other" {
+  const t = String(v ?? "")
+    .trim()
+    .toLowerCase();
+  return t === "rcc" ? "RCC" : t === "asbestos" ? "Asbestos" : t === "other" ? "Other" : "RCC";
+}
+function cleanOccupancy(v: unknown): "self" | "rented" {
+  return String(v ?? "")
+    .trim()
+    .toLowerCase() === "rented"
+    ? "rented"
+    : "self";
+}
+
 export function propertyFormFromExisting(property: Record<string, unknown>, floors: Record<string, unknown>[]): AdminPropertyFormState {
   return {
     ownerName: String(property.owner_name ?? ""),
     mobileNo: String(property.mobile_no ?? ""),
-    aadhaarNumber: String(property.aadhaar_number ?? ""),
+    aadhaarNumber: cleanAadhaar(property.aadhaar_number),
     ownerDeceased: false,
     aadhaarRefused: false,
+    receiptRefused: false,
+    taxPaidTillYear: "",
     areaSqft: String(property.area_sqft ?? ""),
     address: String(property.address ?? ""),
     ward: String(property.ward ?? ""),
-    assessmentYear: String(property.assessment_year ?? ""),
-    roadType: (property.road_type as "PMR" | "MR" | "OR") ?? "MR",
-    holdingCreationYear: String(property.holding_creation_year ?? ""),
+    // A survey assesses the holding afresh: this year.
+    assessmentYear: currentAssessmentYear(),
+    roadType: cleanRoadType(property.road_type),
+    holdingCreationYear: cleanYear(property.holding_creation_year),
     solidWasteChargeType: String(property.solid_waste_charge_type ?? ""),
-    solidWastePaidTillYear: String(property.solid_waste_paid_till_year ?? ""),
+    solidWastePaidTillYear: cleanYear(property.solid_waste_paid_till_year),
     isBwg: Boolean(property.is_bwg),
     isSlum: Boolean(property.is_slum),
     floorChange: blankFloorChange(),
@@ -165,16 +214,24 @@ export function propertyFormFromExisting(property: Record<string, unknown>, floo
               key: `existing-${i}`,
               floorLabel: String(f.floor_label ?? ""),
               buildupSqft: String(f.buildup_sqft ?? ""),
-              constType: (f.const_type as "RCC" | "Asbestos" | "Other") ?? "RCC",
+              constType: cleanConstType(f.const_type),
               usageType: String(f.usage_type ?? ""),
-              occupancy: (f.occupancy as "self" | "rented") ?? "self",
-              yearBuilt: String(f.year_built ?? ""),
-              closingYear: String(f.closing_year ?? ""),
+              occupancy: cleanOccupancy(f.occupancy),
+              yearBuilt: cleanYear(f.year_built),
+              closingYear: cleanYear(f.closing_year),
             })),
           )
         : [makeBlankFloor(0)],
   };
 }
+
+/** The financial year (April-March) we are in, e.g. "2026-2027" - the default assessment year. */
+export function currentAssessmentYear(): string {
+  const d = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const start = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  return `${start}-${start + 1}`;
+}
+const CURRENT_START_YEAR = Number(currentAssessmentYear().slice(0, 4));
 
 export function AdminPropertyDetailsForm({
   form,
@@ -184,6 +241,7 @@ export function AdminPropertyDetailsForm({
   originalFloors,
   premisesPhoto,
   onPremisesPhoto,
+  taxPaidTill,
 }: {
   form: AdminPropertyFormState;
   onChange: (next: AdminPropertyFormState) => void;
@@ -194,6 +252,9 @@ export function AdminPropertyDetailsForm({
   /** When given, the premises photo is picked here (change requests); otherwise the holding photo taken on the report serves. */
   premisesPhoto?: File | null;
   onPremisesPhoto?: (f: File | null) => void;
+  /** Surveys: the year tax was paid till as on record is shown; it can be chosen only when the record has none (or, on
+   *  an old holding survey, from the old receipt). */
+  taxPaidTill?: { recorded: string | null; editable: boolean; hint?: string };
 }) {
   function updateField<K extends keyof AdminPropertyFormState>(key: K, value: AdminPropertyFormState[K]) {
     onChange({ ...form, [key]: value });
@@ -289,12 +350,12 @@ export function AdminPropertyDetailsForm({
           <input value={form.ward} onChange={(e) => updateField("ward", e.target.value)} className={inputClass} />
         </div>
         <div>
-          <label className={labelClass}>Assessment year (YYYY-YYYY)</label>
-          <input
+          <label className={labelClass}>Assessment year</label>
+          <FinancialYearSelect
             value={form.assessmentYear}
-            onChange={(e) => updateField("assessmentYear", e.target.value)}
-            placeholder="2023-2024"
-            className={inputClass}
+            onChange={(v) => updateField("assessmentYear", v)}
+            startYear={1990}
+            endYear={CURRENT_START_YEAR}
           />
         </div>
         <div>
@@ -313,14 +374,36 @@ export function AdminPropertyDetailsForm({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className={labelClass}>Holding creation year (YYYY-YYYY)</label>
-          <input
+          <label className={labelClass}>Holding creation year</label>
+          <FinancialYearSelect
             value={form.holdingCreationYear}
-            onChange={(e) => updateField("holdingCreationYear", e.target.value)}
-            placeholder="2020-2021"
-            className={inputClass}
+            onChange={(v) => updateField("holdingCreationYear", v)}
+            startYear={1900}
+            endYear={CURRENT_START_YEAR}
+            allowBlank
+            blankLabel="Choose the year"
           />
         </div>
+        {taxPaidTill && (
+          <div>
+            <label className={labelClass}>Tax paid till</label>
+            {taxPaidTill.editable || !taxPaidTill.recorded ? (
+              <FinancialYearSelect
+                value={form.taxPaidTillYear}
+                onChange={(v) => updateField("taxPaidTillYear", v)}
+                startYear={1990}
+                endYear={CURRENT_START_YEAR}
+                allowBlank
+                blankLabel={taxPaidTill.recorded ? `${taxPaidTill.recorded} (as on record)` : "Not known / nothing paid"}
+              />
+            ) : (
+              <p className="rounded-md border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm text-slate-700">
+                {taxPaidTill.recorded} (as on record)
+              </p>
+            )}
+            {taxPaidTill.hint && <p className="mt-1 text-xs text-slate-500">{taxPaidTill.hint}</p>}
+          </div>
+        )}
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">

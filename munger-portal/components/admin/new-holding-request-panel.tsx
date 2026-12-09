@@ -6,7 +6,6 @@ import {
   approveRequest,
   assignRequest,
   darogaForward,
-  dmcForward,
   fetchStaffRequest,
   fyOptions,
   openRequestDocument,
@@ -37,7 +36,11 @@ const floorName = (v: string) => FLOOR_LABELS.find((l) => l.value === v)?.label 
 function suggestSolidWaste(floors: FloorInput[]): string {
   const uses = new Set(floors.map((f) => f.usageType));
   if (uses.size === 1 && uses.has("Residential")) return "Residential House";
-  if ([...uses].some((u) => u.startsWith("shops"))) return "Shop";
+  if ([...uses].some((u) => u.startsWith("shops") || u.includes("shop"))) {
+    // Shops are charged by size: up to / above 1000 sq ft built-up.
+    const total = floors.reduce((t, f) => t + Number(f.buildupSqft || 0), 0);
+    return total > 1000 ? "Shop (above 1000 sq ft)" : "Shop (upto 1000 sq ft)";
+  }
   return "";
 }
 
@@ -458,30 +461,8 @@ export function NewHoldingRequestPanel({
         {rejectBlock(true, false)}
       </>
     );
-  } else if (role === "deputy_commissioner" && r.status === "at_dmc") {
-    action = (
-      <>
-        <div className={`${box} border-green-200 bg-green-50/50`}>
-          <label className={lbl}>Your comments (required)</label>
-          <textarea value={comments} onChange={(e) => setComments(e.target.value)} rows={2} maxLength={500} className={inp} />
-          <button
-            onClick={() => {
-              if (comments.trim().length < 3) return setError("Write your comments.");
-              run(async () => {
-                await dmcForward(r.id, comments.trim());
-                return `${r.application_no} forwarded to the Commissioner.`;
-              });
-            }}
-            disabled={busy}
-            className="rounded-md bg-green-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
-          >
-            Forward to Commissioner
-          </button>
-        </div>
-        {rejectBlock(false, true)}
-      </>
-    );
-  } else if (role === "commissioner" && r.status === "at_commissioner") {
+  } else if ((role === "deputy_commissioner" && r.status === "at_dmc") || (role === "commissioner" && r.status === "at_commissioner")) {
+    // The DMC approves and creates the holding (Dec 2026); a request left with the Commissioner from before can still be approved there.
     action = (
       <>
         <div className={`${box} border-green-200 bg-green-50/50`}>
@@ -564,6 +545,8 @@ export function NewHoldingRequestPanel({
         </div>
       )}
 
+      {/* The agency's Project Manager / Team Leader see the status, not the owner's documents. */}
+      {!["agency_project_manager", "agency_team_leader"].includes(role) && (
       <div>
         <div className="mb-1 font-medium text-slate-700">Documents &amp; photos</div>
         <div className="flex flex-wrap gap-2">
@@ -580,6 +563,7 @@ export function NewHoldingRequestPanel({
           ))}
         </div>
       </div>
+      )}
 
       {role !== "tax_surveyor" && (
         <div className={`rounded-lg border p-3 ${d.matches.holdings.length || d.matches.requests.length ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>

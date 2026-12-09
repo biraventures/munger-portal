@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AlertCircle, CheckCircle2, Flag, Loader2, Store } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
+import { OUTCOME_LABELS } from "@/lib/shop-rent-notice-api";
+import { ShopAgreementDocumentView } from "@/components/admin/shop-agreement-document-view";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS } from "@/lib/admin-auth";
 import { fetchShopReport, createShopFlag, type ShopReport } from "@/lib/admin-shop-api";
@@ -129,6 +131,8 @@ export default function ShopWiseReportDetailPage() {
               </dl>
             </section>
 
+            <ShopAgreementDocumentView shopNo={report.shop.shop_no} />
+
             {/* Agreement history */}
             <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
               <h2 className="mb-4 text-sm font-semibold text-slate-700">Agreement Details &amp; History ({report.agreements.length})</h2>
@@ -154,11 +158,202 @@ export default function ShopWiseReportDetailPage() {
                         <div><dt className="text-slate-400">Agreement Start</dt><dd>{fmtDate(a.agreement_start_date)}</dd></div>
                         <div><dt className="text-slate-400">Agreement End</dt><dd>{fmtDate(a.agreement_end_date)}</dd></div>
                         <div><dt className="text-slate-400">Address</dt><dd>{a.holder_address ?? "-"}</dd></div>
+                        <div><dt className="text-slate-400">Relation</dt><dd>{a.holder_relation_name ? `${a.holder_relation_type ?? ""} ${a.holder_relation_name}` : "-"}</dd></div>
+                        <div><dt className="text-slate-400">ID Proof No</dt><dd>{a.id_proof_number ?? "-"}</dd></div>
+                        <div><dt className="text-slate-400">Name in Agreement / Demand Register</dt><dd>{a.agreement_holder_name ?? "-"} / {a.demand_register_holder_name ?? "-"}</dd></div>
+                        <div><dt className="text-slate-400">Rent in Agreement / Demand Register</dt><dd>{a.agreement_rent ? `₹${money(a.agreement_rent)}` : "-"} / {a.demand_register_rent ? `₹${money(a.demand_register_rent)}` : "-"}</dd></div>
+                        <div><dt className="text-slate-400">Rent before 2019 / 2019-20 / from 2020-21</dt><dd>{[a.rent_pre_2019, a.rent_2019_20, a.rent_2020_21_onwards].map((v) => (v ? `₹${money(v)}` : "-")).join(" / ")}</dd></div>
+                        <div><dt className="text-slate-400">Misc Cost</dt><dd>{Number(a.misc_cost) ? `₹${money(a.misc_cost)}${a.misc_cost_reason ? ` (${a.misc_cost_reason})` : ""}` : "-"}</dd></div>
+                        <div><dt className="text-slate-400">Misc Rebate</dt><dd>{Number(a.misc_rebate) ? `₹${money(a.misc_rebate)}${a.misc_rebate_reason ? ` (${a.misc_rebate_reason})` : ""}` : "-"}</dd></div>
+                        <div><dt className="text-slate-400">Joint Holder</dt><dd>{a.joint_holder_name ? `${a.joint_holder_name}${a.joint_holder_relation ? ` (${a.joint_holder_relation})` : ""}${a.joint_holder_id_proof_number ? `, ID ${a.joint_holder_id_proof_number}` : ""}` : "-"}</dd></div>
+                        <div><dt className="text-slate-400">Present Occupant</dt><dd>{a.present_occupant_name ? `${a.present_occupant_name}${a.present_occupant_years_approx ? `, about ${a.present_occupant_years_approx} yrs` : ""}${a.present_occupant_aadhaar ? `, Aadhaar ${a.present_occupant_aadhaar}` : ""}` : "-"}</dd></div>
+                        <div><dt className="text-slate-400">Data Status</dt><dd>{a.data_status ?? "-"}</dd></div>
+                        {a.notes && <div className="sm:col-span-3"><dt className="text-slate-400">Notes</dt><dd>{a.notes}</dd></div>}
                       </dl>
                       <p className="mt-2 text-[11px] text-slate-400">
                         Recorded by {a.created_by} on {fmtDate(a.created_date)}
                         {a.last_modified_by && ` · last modified by ${a.last_modified_by} on ${fmtDate(a.last_modified_date)}`}
                       </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Rent due now */}
+            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+              <h2 className="mb-4 text-sm font-semibold text-slate-700">Rent Due Now</h2>
+              {!report.pendingRent ? (
+                <p className="text-sm text-slate-400">No active agreement - no rent is being charged.</p>
+              ) : (
+                <>
+                  <p className="mb-3 text-sm">
+                    Total due <b className="text-lg">₹{money(report.pendingRent.totalPending)}</b>{" "}
+                    <span className="text-slate-500">
+                      (rent ₹{money(report.pendingRent.totalBase)} + penalty ₹{money(report.pendingRent.totalPenalty)},{" "}
+                      {report.pendingRent.pendingMonths.length} month{report.pendingRent.pendingMonths.length === 1 ? "" : "s"})
+                    </span>
+                  </p>
+                  {report.pendingRent.note && <p className="mb-3 text-xs text-slate-500">{report.pendingRent.note}</p>}
+                  {report.pendingRent.pendingMonths.length > 0 && (
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-medium text-nnm-blue">Month-wise</summary>
+                      <table className="mt-2 w-full">
+                        <thead className="text-left text-slate-400"><tr><th className="py-1">Month</th><th>Rent</th><th>Penalty</th><th>Total</th></tr></thead>
+                        <tbody>
+                          {report.pendingRent.pendingMonths.map((m) => (
+                            <tr key={m.month} className="border-t border-slate-100"><td className="py-1">{m.month}</td><td>₹{money(m.baseRent)}</td><td>₹{money(m.penalty)}</td><td>₹{money(m.total)}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </details>
+                  )}
+                </>
+              )}
+            </section>
+
+            {/* Receipts */}
+            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+              <h2 className="mb-4 text-sm font-semibold text-slate-700">Rent Receipts ({report.payments?.length ?? 0})</h2>
+              {!report.payments?.length ? (
+                <p className="text-sm text-slate-400">No rent has been collected for this shop.</p>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead className="text-left text-slate-400"><tr><th className="py-1">Receipt</th><th>Date</th><th>Mode</th><th className="text-right">Amount</th></tr></thead>
+                  <tbody>
+                    {report.payments.map((p) => (
+                      <tr key={p.receiptNo} className={`border-t border-slate-100 ${p.cancelled ? "text-slate-400 line-through" : ""}`}>
+                        <td className="py-1 font-mono">{p.formattedReceiptNo}</td><td>{p.date}</td><td>{p.paymentMode}</td><td className="text-right">₹{money(p.amountReceived)}{p.cancelled ? " (cancelled)" : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            {/* Demand notices */}
+            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+              <h2 className="mb-4 text-sm font-semibold text-slate-700">Rent Demand Notices ({report.demands?.length ?? 0})</h2>
+              {!report.demands?.length ? (
+                <p className="text-sm text-slate-400">No demand notice has been generated for this shop.</p>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead className="text-left text-slate-400"><tr><th className="py-1">Notice</th><th>Date</th><th>Period</th><th>Status</th><th className="text-right">Amount</th></tr></thead>
+                  <tbody>
+                    {report.demands.map((d) => (
+                      <tr key={d.demandNo} className="border-t border-slate-100">
+                        <td className="py-1 font-mono">{d.formattedDemandNo}</td>
+                        <td>{d.demandDate}</td>
+                        <td>{d.periodStartMonth} to {d.periodEndMonth}</td>
+                        <td>{d.cancelled ? "Cancelled" : d.superseded ? "Superseded" : d.settled ? "Paid" : "Open"}</td>
+                        <td className="text-right">₹{money(d.totalAmountDemanded)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            {/* Service of rent notices */}
+            {!!report.noticeServices?.length && (
+              <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="mb-4 text-sm font-semibold text-slate-700">Service of Rent Notices ({report.noticeServices.length})</h2>
+                <table className="w-full text-xs">
+                  <thead className="text-left text-slate-400"><tr><th className="py-1">Notice</th><th>Date</th><th>What happened</th><th>Follow-up notice</th><th>By</th></tr></thead>
+                  <tbody>
+                    {report.noticeServices.map((s) => (
+                      <tr key={s.id} className="border-t border-slate-100 align-top">
+                        <td className="py-1 font-mono">#{s.demand_no}</td>
+                        <td>{s.served_on}</td>
+                        <td>
+                          {OUTCOME_LABELS[s.outcome]}
+                          {s.other_person_name ? ` - ${s.other_person_name}` : ""}
+                          {s.notes ? <span className="block text-slate-500">{s.notes}</span> : null}
+                        </td>
+                        <td>{s.followup_notice_no ? `${s.followup_notice_no}${s.followup_received ? " (served)" : " (not served yet)"}` : "-"}</td>
+                        <td>{s.recorded_by_name}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
+
+            {/* Rent escalation */}
+            {!!report.escalationPeriods?.length && (
+              <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="mb-4 text-sm font-semibold text-slate-700">Rent Periods / Escalation ({report.escalationPeriods.length})</h2>
+                <table className="w-full text-xs">
+                  <thead className="text-left text-slate-400"><tr><th className="py-1">From</th><th>To</th><th>Base Rent</th><th>Escalation</th><th>Source</th></tr></thead>
+                  <tbody>
+                    {report.escalationPeriods.map((e) => (
+                      <tr key={e.id} className="border-t border-slate-100">
+                        <td className="py-1">{fmtDate(e.period_start_date)}</td>
+                        <td>{e.period_end_date ? fmtDate(e.period_end_date) : "-"}</td>
+                        <td>₹{money(e.base_rent)}</td>
+                        <td>{e.escalation_percent ? `${e.escalation_percent}% every ${e.escalation_interval_years ?? "-"} yr` : "-"}</td>
+                        <td>{e.source_note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
+
+            {/* Agreement change requests */}
+            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+              <h2 className="mb-4 text-sm font-semibold text-slate-700">Agreement Requests ({report.agreementRequests?.length ?? 0})</h2>
+              {!report.agreementRequests?.length ? (
+                <p className="text-sm text-slate-400">No agreement request has been raised for this shop.</p>
+              ) : (
+                <div className="space-y-2">
+                  {report.agreementRequests.map((r) => (
+                    <div key={r.id} className="rounded-md border border-slate-200 p-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-700">#{r.id} - {fmtDateTime(r.requested_at)} - {r.requested_by}</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
+                          {r.status === "pending" && r.current_stage ? `pending at ${ADMIN_ROLE_LABELS[r.current_stage as keyof typeof ADMIN_ROLE_LABELS] ?? r.current_stage}` : r.status}
+                        </span>
+                      </div>
+                      {r.change_reason && <p className="mt-1 text-slate-600">Reason: {r.change_reason}</p>}
+                      {r.revert_comment && <p className="mt-1 text-amber-700">Sent back: {r.revert_comment}</p>}
+                      {r.reviewed_by && (
+                        <p className="mt-1 text-slate-400">
+                          Reviewed by {r.reviewed_by} ({r.reviewed_role}) on {fmtDateTime(r.reviewed_at)}
+                          {r.review_notes && ` - "${r.review_notes}"`}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Inspections and violation notices */}
+            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
+              <h2 className="mb-4 text-sm font-semibold text-slate-700">
+                Inspections ({report.inspections?.length ?? 0}) &amp; Violation Notices ({report.violations?.length ?? 0})
+              </h2>
+              {!report.inspections?.length && !report.violations?.length ? (
+                <p className="text-sm text-slate-400">No inspection or violation notice on record.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {report.inspections?.map((i) => (
+                    <div key={`i${i.id}`} className="rounded-md border border-slate-200 p-3">
+                      <p className="font-semibold text-slate-700">
+                        Inspection - {fmtDateTime(i.inspected_at)} - {i.inspected_by} ({ADMIN_ROLE_LABELS[i.inspected_role as keyof typeof ADMIN_ROLE_LABELS] ?? i.inspected_role})
+                      </p>
+                      <p className="mt-1 text-slate-600">{i.irregularities?.length ? i.irregularities.join(", ") : "No irregularity found"}</p>
+                      {i.comments && <p className="mt-1 text-slate-500">{i.comments}</p>}
+                    </div>
+                  ))}
+                  {report.violations?.map((v) => (
+                    <div key={`v${v.id}`} className={`rounded-md border p-3 ${v.status === "resolved" ? "border-slate-200" : "border-red-200 bg-red-50"}`}>
+                      <p className="font-semibold text-slate-700">
+                        Violation notice - {v.violation_category} - {fmtDate(v.issued_date)} - {v.issued_by} ({v.status})
+                      </p>
+                      {v.description && <p className="mt-1 text-slate-600">{v.description}</p>}
+                      {v.resolved_notes && <p className="mt-1 text-slate-500">Resolved {fmtDate(v.resolved_at)}: {v.resolved_notes}</p>}
                     </div>
                   ))}
                 </div>

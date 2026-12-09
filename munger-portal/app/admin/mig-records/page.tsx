@@ -5,7 +5,7 @@ import { MigApprovals } from "@/components/mig-approvals";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { setMigOperatorLogin } from "@/lib/mig-records-api";
 
-const ROLES = ["tax_daroga", "city_manager", "commissioner", "deputy_commissioner"];
+const ROLES = ["tax_daroga", "city_manager", "commissioner", "deputy_commissioner", "agency_project_manager", "agency_team_leader"];
 
 /** Old Records (MIG) - Approvals: Tax Daroga (review & forward), City Manager (approve), Commissioner (any step), DMC (view). */
 export default function MigRecordsAdminPage() {

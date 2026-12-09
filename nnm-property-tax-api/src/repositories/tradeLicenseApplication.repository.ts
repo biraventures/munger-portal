@@ -129,10 +129,11 @@ export const tradeLicenseApplicationRepository = {
     return { rows, total: parseInt(countResult.rows[0]?.count ?? "0", 10) };
   },
 
-/** Operator-facing lookup by the citizen-visible application number, not the internal id. */
+/** Operator-facing lookup by the citizen-visible application number (or the licence number, e.g. TLA00336/2026), not the internal id. */
   async findByApplicationNumber(applicationNumber: string): Promise<TradeLicenseApplicationRow | null> {
     const { rows } = await pool.query<TradeLicenseApplicationRow>(
-      `SELECT * FROM trade_license_applications WHERE application_number = $1`,
+      `SELECT * FROM trade_license_applications WHERE application_number = $1 OR UPPER(license_number) = UPPER($1)
+        ORDER BY (application_number = $1) DESC, id DESC LIMIT 1`,
       [applicationNumber],
     );
     return rows[0] ?? null;
@@ -211,6 +212,60 @@ export const tradeLicenseApplicationRepository = {
       [id, fromStage, toStage],
     );
     return rows[0] ?? null;
+  },
+
+  /**
+   * Approves at the last stage and gives the licence its number - `reuse` (a renewal keeping its number) or the next in
+   * the TLA / TLB series (e.g. TLA00336/2026) - in one transaction, so a number is never used twice or skipped.
+   */
+  async finalizeWithLicenseNumber(
+    id: number,
+    atStage: AdminRole,
+    license: { prefix: "TLA" | "TLB"; reuse: string | null },
+  ): Promise<TradeLicenseApplicationRow | null> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const done = await client.query<TradeLicenseApplicationRow>(
+        `UPDATE trade_license_applications
+         SET status = 'approved', final_decided_at = now(),
+             license_issued_on = (now() AT TIME ZONE 'Asia/Kolkata')::date,
+             license_valid_till = ((now() AT TIME ZONE 'Asia/Kolkata')::date + make_interval(years => COALESCE(duration_years, 1)) - interval '1 day')::date
+         WHERE id = $1 AND status = 'pending' AND current_stage = $2
+         RETURNING id`,
+        [id, atStage],
+      );
+      if (!done.rows[0]) {
+        await client.query("ROLLBACK");
+        return null;
+      }
+      let number = license.reuse;
+      if (!number) {
+        const s = await client.query<{ last_no: number }>(
+          "UPDATE trade_license_number_series SET last_no = last_no + 1 WHERE prefix = $1 RETURNING last_no",
+          [license.prefix],
+        );
+        if (!s.rows[0]) throw new Error(`No licence number series ${license.prefix}`);
+        // e.g. TLA00336/2026 - the serial runs on; the calendar year of issue (IST) follows it.
+        const year = new Date(Date.now() + 5.5 * 3600 * 1000).getUTCFullYear();
+        number = `${license.prefix}${String(s.rows[0].last_no).padStart(5, "0")}/${year}`;
+      }
+      const { rows } = await client.query<TradeLicenseApplicationRow>(
+        "UPDATE trade_license_applications SET license_number = $2 WHERE id = $1 RETURNING *",
+        [id, number],
+      );
+      await client.query("COMMIT");
+      return rows[0] ?? null;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  async setTurnoverBracket(id: number, bracket: "upto_10L" | "above_10L"): Promise<void> {
+    await pool.query("UPDATE trade_license_applications SET annual_turnover_bracket = $2 WHERE id = $1 AND status = 'pending'", [id, bracket]);
   },
 
   async finalize(id: number, atStage: AdminRole, status: "approved" | "rejected"): Promise<TradeLicenseApplicationRow | null> {

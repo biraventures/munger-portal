@@ -9,6 +9,7 @@ import {
 } from "./instrument-fields";
 import { COUNTER_PAYMENT_MODES } from "@/lib/payment-modes";
 import { useEffect, useState } from "react";
+import { UserChargeChoice } from "@/components/user-charge-choice";
 import { AlertCircle, FileWarning, Loader2, X } from "lucide-react";
 import {
   submitPayment,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/payment-api";
 import {
   fetchUnsettledDemandNotices,
+  reissueWithoutUserCharge,
   type UnsettledDemandNotice,
 } from "@/lib/demand-notice-api";
 import { TaxCollectorCodeInput } from "@/components/tax-collector-code-input";
@@ -37,8 +39,10 @@ export interface PaymentFormApi {
   /** The notices; `paymentHold` (when set) says why no payment can be taken now - the form shows it and stays closed. */
   fetchUnsettled: (holdingNo: string) => Promise<UnsettledDemandNotice[] & { paymentHold?: string | null }>;
   submit: (holdingNo: string, input: PaymentInput) => Promise<ReceiptData>;
+  /** The same demand re-issued without the solid waste user charge (paying it is optional). */
+  reissueWithoutUserCharge: (holdingNo: string, demandNo: string) => Promise<{ demandNo: string; total: number }>;
 }
-const OPERATOR_API: PaymentFormApi = { fetchUnsettled: fetchUnsettledDemandNotices, submit: submitPayment };
+const OPERATOR_API: PaymentFormApi = { fetchUnsettled: fetchUnsettledDemandNotices, submit: submitPayment, reissueWithoutUserCharge };
 
 export function PaymentForm({
   holdingNo,
@@ -71,6 +75,8 @@ export function PaymentForm({
   const [error, setError] = useState<PaymentError | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [hold, setHold] = useState<string | null>(null);
+  // Paying the solid waste user charge is optional (included by default).
+  const [includeUserCharge, setIncludeUserCharge] = useState(true);
 
   useEffect(() => {
     api
@@ -90,6 +96,11 @@ export function PaymentForm({
 
   const selected =
     notices?.find((n) => n.demandNo === selectedDemandNo) ?? null;
+  // Optional only where the user charge is above ₹1,000 a year; otherwise it is collected as before.
+  const userCharge = selected && !selected.partPayment && selected.userChargeOptional ? Number(selected.solidWasteCharge ?? 0) : 0;
+  const leaveOutUserCharge = !includeUserCharge && userCharge > 0;
+  // The user charge is a whole-rupee amount, so the notice without it totals exactly this.
+  const amountDue = selected ? Number(selected.totalAmountDemanded) - (leaveOutUserCharge ? userCharge : 0) : 0;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -128,11 +139,7 @@ export function PaymentForm({
       }
     }
 
-    const instErr = instrumentError(
-      paymentMode ?? "",
-      instrument,
-      Number(selected?.totalAmountDemanded ?? 0),
-    );
+    const instErr = instrumentError(paymentMode ?? "", instrument, amountDue);
     if (instErr) {
       setError({ message: instErr });
       return;
@@ -145,11 +152,13 @@ export function PaymentForm({
     setSubmitting(true);
     setError(null);
     try {
+      // Without the user charge: the same demand is re-issued without it, and collected against.
+      const demandNo = leaveOutUserCharge ? (await api.reissueWithoutUserCharge(holdingNo, selectedDemandNo)).demandNo : selectedDemandNo;
       const receipt = await api.submit(holdingNo, {
         ...instrumentPayload(paymentMode ?? "", instrument),
         paymentMode,
         counter: counter || undefined,
-        demandNo: selectedDemandNo,
+        demandNo,
         taxCollectorCode: taxCollectorCode.trim() || undefined,
         tvNumber: isDistrictTreasury ? tvNumber.trim() : undefined,
         tvDate: isDistrictTreasury ? tvDate : undefined,
@@ -261,10 +270,17 @@ export function PaymentForm({
                 </span>
                 <span className="block font-mono text-2xl font-semibold text-nnm-blue">
                   ₹
-                  {Number(selected.totalAmountDemanded).toLocaleString("en-IN")}
+                  {amountDue.toLocaleString("en-IN")}
                 </span>
+                {leaveOutUserCharge && (
+                  <span className="block text-xs text-slate-600">
+                    Without the solid waste user charge of ₹{userCharge.toLocaleString("en-IN")} (it stays due)
+                  </span>
+                )}
               </div>
             )}
+
+            {selected && <UserChargeChoice amount={userCharge} include={includeUserCharge} onChange={setIncludeUserCharge} />}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -320,7 +336,7 @@ export function PaymentForm({
               <InstrumentFields
                 paymentMode={paymentMode ?? ""}
                 amountDemanded={
-                  selected ? Number(selected.totalAmountDemanded) : null
+                  selected ? amountDue : null
                 }
                 value={instrument}
                 onChange={setInstrument}
@@ -454,7 +470,7 @@ export function PaymentForm({
                 </span>
                 <span className="font-mono text-lg font-bold text-nnm-blue">
                   ₹
-                  {Number(selected?.totalAmountDemanded ?? 0).toLocaleString(
+                  {amountDue.toLocaleString(
                     "en-IN",
                   )}
                 </span>

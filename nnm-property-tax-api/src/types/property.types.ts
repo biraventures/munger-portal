@@ -206,6 +206,8 @@ export interface PropertySearchResult {
     /** Live unsettled demand notices - so a lookup never reads as plain "no dues" while one is outstanding. */
     /** True when the holding is not a Bulk Waste Generator and has no recognised solid waste user type on record. */
     solidWasteTypeMissing: boolean;
+    /** True when the user charge is above ₹1,000 a year - only then may it be left out of a payment. */
+    userChargeOptional: boolean;
     pendingDemandNotices: { demandNo: string; noticeDate: Date; assessmentYear: string | null; totalAmountDemanded: string }[];
     /** Public search only: why online payment is not available (documents not yet uploaded); null when it is. */
     onlinePaymentBlockedReason?: string | null;

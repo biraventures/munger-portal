@@ -14,6 +14,7 @@ import {
 } from "@/lib/admin-trade-license-api";
 import { businessCategoryLabel, type TradeLicenseApplicationDetail } from "@/lib/trade-license-api";
 import { TradeLicenseDocumentList } from "@/components/trade-license-documents";
+import { PrintLicenceButton } from "@/components/trade-license/print-licence-button";
 import { ADMIN_ROLE_LABELS, type AdminRole } from "@/lib/admin-auth";
 
 function fmtDate(v: string | null): string {
@@ -35,6 +36,7 @@ export default function TradeLicenseRequestDetailPage() {
   const [detail, setDetail] = useState<TradeLicenseApplicationDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const [turnover, setTurnover] = useState<"" | "upto_10L" | "above_10L">("");
   const [acting, setActing] = useState<"approve" | "reject" | null>(null);
 
   function load() {
@@ -50,10 +52,14 @@ export default function TradeLicenseRequestDetailPage() {
   }, [admin, id]);
 
   async function handleApprove() {
+    if (detail && !detail.application.annual_turnover_bracket && !turnover) {
+      setError("Choose the annual turnover first - it decides the licence number (TLA up to Rs 10 lakh, TLB above).");
+      return;
+    }
     setActing("approve");
     setError(null);
     try {
-      await approveTradeLicenseApplication(id, notes || undefined);
+      await approveTradeLicenseApplication(id, notes || undefined, turnover || undefined);
       load();
       setNotes("");
     } catch (err) {
@@ -134,8 +140,18 @@ export default function TradeLicenseRequestDetailPage() {
 
             {detail.application.status === "approved" && detail.application.license_issued_on && (
               <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+                {detail.application.license_number && (
+                  <p className="mb-1 text-base">
+                    Licence No. <b className="font-mono">{detail.application.license_number}</b>
+                  </p>
+                )}
                 Licence issued on <b>{fmtDate(detail.application.license_issued_on)}</b>, valid till <b>{fmtDate(detail.application.license_valid_till)}</b> (
                 {detail.application.duration_years} year{detail.application.duration_years === 1 ? "" : "s"} from issue).
+                {["stall_prabhari", "city_manager", "deputy_commissioner", "commissioner"].includes(admin.role) && (
+                  <div className="mt-3">
+                    <PrintLicenceButton application={detail.application} />
+                  </div>
+                )}
               </div>
             )}
 
@@ -226,6 +242,23 @@ export default function TradeLicenseRequestDetailPage() {
                 <p className="mb-4 text-xs text-slate-500">
                   Approving sends this to the next desk in the chain (or finalizes it, if you&apos;re the final approval).
                 </p>
+                {!detail.application.annual_turnover_bracket && (
+                  <label className="mb-4 block text-sm">
+                    <span className="mb-1 block text-xs font-semibold text-slate-700">
+                      Annual turnover <span className="text-red-500">*</span>{" "}
+                      <span className="font-normal text-slate-500">(left blank by the applicant - decides the licence number: TLA / TLB)</span>
+                    </span>
+                    <select
+                      value={turnover}
+                      onChange={(e) => setTurnover(e.target.value as "" | "upto_10L" | "above_10L")}
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                    >
+                      <option value="">Choose…</option>
+                      <option value="upto_10L">Up to ₹10 lakh (TLA)</option>
+                      <option value="above_10L">Above ₹10 lakh (TLB)</option>
+                    </select>
+                  </label>
+                )}
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}

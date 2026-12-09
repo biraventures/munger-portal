@@ -23,6 +23,7 @@ export interface TradeLicenseApplicationSummary {
   current_stage: AdminRole;
   requested_by: string;
   requested_at: string;
+  license_number?: string | null;
 }
 
 export async function fetchTradeLicenseApplications(opts: {
@@ -44,11 +45,12 @@ export async function fetchTradeLicenseApplicationDetail(id: number): Promise<Tr
   return res.json();
 }
 
-export async function approveTradeLicenseApplication(id: number, notes?: string): Promise<void> {
+/** `annualTurnoverBracket`: set by the reviewer when the applicant left it blank (it decides TLA / TLB licence numbers). */
+export async function approveTradeLicenseApplication(id: number, notes?: string, annualTurnoverBracket?: "upto_10L" | "above_10L"): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/admin/trade-license-applications/${id}/approve`, {
     method: "POST",
     headers: authHeaders(),
-    body: JSON.stringify({ notes }),
+    body: JSON.stringify({ notes, annualTurnoverBracket }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

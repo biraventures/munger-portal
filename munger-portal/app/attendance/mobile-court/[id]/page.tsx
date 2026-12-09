@@ -10,7 +10,7 @@ import { call, type MikingVideo, type MobileCourtDetail } from "@/lib/enforcemen
 import { Card, ErrorLine, GpsField, MediaUpload, MediaView, StatusPill, Timeline, fmtDate, fmtDateTime, inputClass, labelClass, outlineBtn, primaryBtn, printDocument } from "@/components/enforcement/parts";
 import { FineSection } from "@/components/enforcement/fine";
 
-const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner"] as const;
+const ROLES = ["apswmo", "mobile_court_staff", "city_manager", "municipal_commissioner", "deputy_municipal_commissioner", "attendance_admin", "enforcement_nodal"] as const;
 
 export default function MobileCourtCasePage() {
   const user = useAttendanceGuard([...ROLES]);
@@ -51,6 +51,8 @@ function Body({ d, videos, officer, writer, reload }: { d: MobileCourtDetail; vi
   const rectifyBy = lastNotice ? new Date(lastNotice.rectify_by) : null;
   const periodOver = !!rectifyBy && rectifyBy.getTime() <= Date.now();
   const canClose = officer && (st === "complied" || (st === "fined" && d.fine?.status === "paid"));
+  // A generated notice (on reporting) must be served - signed receiving strip uploaded - before the time to rectify runs.
+  const awaitingService = !!lastNotice && lastNotice.rectify_hours != null && !lastNotice.served_at;
 
   return (
     <>
@@ -82,9 +84,20 @@ function Body({ d, videos, officer, writer, reload }: { d: MobileCourtDetail; vi
       {d.notices.map((n) => (
         <Card key={n.id} title="Notice to rectify">
           <p className="whitespace-pre-line text-sm">{n.notice_text}</p>
-          <p className="mt-2 text-xs text-slate-500">Issued {fmtDateTime(n.issued_at)} by {n.issued_by_name} - rectify within {n.rectify_within_days} days (by {fmtDate(n.rectify_by)})</p>
+          {n.rectify_hours != null ? (
+            <p className="mt-2 text-xs text-slate-500">
+              Generated {fmtDateTime(n.issued_at)} in the name of the APSWMO - rectify within {n.rectify_hours === 24 ? "24 hours" : "3 days"} of service.{" "}
+              {n.served_at ? <span className="font-semibold text-green-700">Served {fmtDateTime(n.served_at)} by {n.served_by_name} - rectify by {fmtDateTime(n.rectify_by)}.</span> : <span className="font-semibold text-amber-700">Not served yet.</span>}{" "}
+              {n.printed_count ? `Printed ${n.printed_count}x.` : "Not printed yet."}
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-slate-500">Issued {fmtDateTime(n.issued_at)} by {n.issued_by_name} - rectify within {n.rectify_within_days} days (by {fmtDate(n.rectify_by)})</p>
+          )}
           {n.miking_link && <div className="mt-2"><MediaView link={n.miking_link} kind="video" label={`Miking video: ${n.miking_title ?? ""}`} /></div>}
-          <button className={`${outlineBtn} mt-3`} onClick={() => printDocument("Notice to Rectify Violation", [{ heading: "Case no.", text: c.case_no }, { heading: "To", text: `${c.violator_name}, ${c.violator_phone}` }, { heading: "Violation", text: c.violation_type }, { heading: "Place", text: c.location_text }, { heading: "Date", text: fmtDate(n.issued_at) }, { text: `${n.notice_text}\n\nYou must rectify this within ${n.rectify_within_days} days, by ${fmtDate(n.rectify_by)}. If you violate waste-management norms again, a fine will be imposed.` }], "APSWMO\nNagar Nigam Munger")}><Printer className="h-4 w-4" /> Print notice</button>
+          {n.receipt_link && <div className="mt-2"><MediaView link={n.receipt_link} kind="any" label="Signed receiving strip" /></div>}
+          {n.rectify_hours != null ? (
+            <Link className={`${outlineBtn} mt-3`} href={`/attendance/enforcement-notices?q=${encodeURIComponent(c.case_no)}`}><Printer className="h-4 w-4" /> Print notice</Link>
+          ) : <button className={`${outlineBtn} mt-3`} onClick={() => printDocument("Notice to Rectify Violation", [{ heading: "Case no.", text: c.case_no }, { heading: "To", text: `${c.violator_name}, ${c.violator_phone}` }, { heading: "Violation", text: c.violation_type }, { heading: "Place", text: c.location_text }, { heading: "Date", text: fmtDate(n.issued_at) }, { text: `${n.notice_text}\n\nYou must rectify this within ${n.rectify_within_days} days, by ${fmtDate(n.rectify_by)}. If you violate waste-management norms again, a fine will be imposed.` }], "APSWMO\nNagar Nigam Munger")}><Printer className="h-4 w-4" /> Print notice</button>}
         </Card>
       ))}
 
@@ -103,14 +116,16 @@ function Body({ d, videos, officer, writer, reload }: { d: MobileCourtDetail; vi
       )}
 
       {officer && st === "recorded" && <NoticeForm id={c.id} videos={videos} reload={reload} />}
-      {writer && st === "noticed" && <FollowupForm id={c.id} periodOver={periodOver} rectifyBy={rectifyBy} reload={reload} />}
+      {writer && st === "noticed" && awaitingService && <ServeForm id={c.id} reload={reload} />}
+      {writer && st === "noticed" && !awaitingService && <FollowupForm id={c.id} periodOver={periodOver} rectifyBy={rectifyBy} reload={reload} />}
 
       <FineSection
         fine={d.fine}
         base={`/mobile-court/cases/${c.id}`}
         canImpose={st === "violated_again"}
-        blockedReason={st === "recorded" ? "Issue a notice first." : st === "noticed" ? "A fine is possible only if the violator violates again after the notice." : null}
-        officer={officer}
+        blockedReason={st === "recorded" ? "Issue a notice first." : st === "noticed" ? "A fine is possible only if the violator is still at fault after the notice period (record the re-inspection first)." : null}
+        officer={officer || writer}
+        instantAllowed={st === "recorded" || st === "noticed"}
         defaultEmail={c.violator_email}
         onChanged={reload}
       />
@@ -118,6 +133,31 @@ function Body({ d, videos, officer, writer, reload }: { d: MobileCourtDetail; vi
       {canClose && <CloseButton id={c.id} reload={reload} />}
       <Card title="History"><Timeline events={d.events} /></Card>
     </>
+  );
+}
+
+function ServeForm({ id, reload }: { id: string; reload: () => void }) {
+  const [media, setMedia] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!media) { setError("Upload the photo of the signed receiving strip."); return; }
+    setBusy(true);
+    setError(null);
+    try { await call("POST", `/mobile-court/cases/${id}/notice/served`, { receiptMediaId: media }); reload(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not save."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title="Notice served?" tone="warn">
+      <form onSubmit={submit} className="space-y-3">
+        <p className="text-sm text-slate-600">Serve the printed notice and upload a photo of the receiving strip signed by the violator (if refused, a photo of the notice handed over / affixed). The time to rectify starts now.</p>
+        <MediaUpload required label="Signed receiving strip" module="mobile_court" purpose="notice_receipt" accept="image/*,application/pdf" onUploaded={(m) => setMedia(m ? m.id : null)} />
+        <button disabled={busy} className={primaryBtn}>{busy ? "Saving..." : "Mark served"}</button>
+        <ErrorLine message={error} />
+      </form>
+    </Card>
   );
 }
 

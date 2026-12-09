@@ -5,6 +5,8 @@ import { savePropertyByHoldingNo } from "../services/propertySave.service";
 import { resubmitCorrectedChangeRequest } from "../services/changeRequest.service";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { ApiError } from "../utils/ApiError";
+import { propertyRepository } from "../repositories/property.repository";
+import { describeInputError } from "../utils/describeInputError";
 import { TAX_EXEMPTION_CATEGORIES } from "../utils/taxExemption";
 
 /** Holding tax exemption (migration 118). When isExempt, every order detail and the uploaded order copy are required. */
@@ -83,6 +85,8 @@ export const propertySaveSchema = z.object({
   ownerDeceased: z.boolean().optional(),
   // Field reports only: the owner does not agree to give Aadhaar details.
   aadhaarRefused: z.boolean().optional(),
+  // Old holding survey only: the owner refused to give the old tax receipt (tax paid till stays as it is).
+  receiptRefused: z.boolean().optional(),
   floorChange: z
     .object({
       mode: z.literal("per_floor").optional(),
@@ -152,7 +156,7 @@ export const saveProperty = asyncHandler(async (req: Request, res: Response) => 
 
   const bodyParsed = propertySaveSchema.safeParse(req.body);
   if (!bodyParsed.success) {
-    throw ApiError.badRequest("Invalid property data", bodyParsed.error.flatten().fieldErrors);
+    throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid property data"), bodyParsed.error.flatten().fieldErrors);
   }
 
   // requireOperatorOrAdmin (run before this handler) guarantees either
@@ -165,6 +169,13 @@ export const saveProperty = asyncHandler(async (req: Request, res: Response) => 
     requesterDisplayName = req.operator.displayName;
   } else if (req.admin && req.admin.role === "tax_surveyor") {
     requesterDisplayName = req.admin.displayName;
+    // A survey keeps the year tax was paid till as on record; it may state one only where the record has none.
+    if (bodyParsed.data.taxPaidTillYear != null) {
+      const recorded = await propertyRepository.findByHoldingNo(paramsParsed.data.holdingNo);
+      if (recorded?.tax_paid_till_year) delete bodyParsed.data.taxPaidTillYear;
+      else if (!/^\d{4}-\d{4}$/.test(bodyParsed.data.taxPaidTillYear))
+        throw ApiError.badRequest("Tax paid till: choose the year from the list.");
+    }
   } else {
     throw new ApiError(403, "Only an operator or a Tax Surveyor can save property details.");
   }
@@ -185,7 +196,8 @@ export const postResubmitChangeRequest = asyncHandler(async (req: Request, res: 
   const paramsParsed = idParamSchema.safeParse(req.params);
   if (!paramsParsed.success) throw ApiError.badRequest("Invalid change request id");
   const bodyParsed = propertySaveSchema.safeParse(req.body);
-  if (!bodyParsed.success) throw ApiError.badRequest("Invalid property data", bodyParsed.error.flatten().fieldErrors);
+  if (!bodyParsed.success)
+    throw ApiError.badRequest(describeInputError(bodyParsed.error, "Invalid property data"), bodyParsed.error.flatten().fieldErrors);
   if (!bodyParsed.data.changeReference) throw ApiError.badRequest("A change reference is required.");
 
   const result = await resubmitCorrectedChangeRequest(paramsParsed.data.id, bodyParsed.data, bodyParsed.data.changeReference);

@@ -27,7 +27,7 @@ function StatBlock({ label, value, className }: { label: string; value: number; 
  * attendance, not those other modules.
  */
 export default function AttendanceManagementPage() {
-  const user = useAttendanceGuard(["sanitation_officer", "sanitation_prabhari", "attendance_admin"]);
+  const user = useAttendanceGuard(["apswmo", "sanitation_prabhari", "attendance_admin"]);
   const [summary, setSummary] = useState<AttendanceDashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -115,7 +115,7 @@ export default function AttendanceManagementPage() {
             <p className="text-sm text-slate-500">Give and review positive/negative notes on individual staff.</p>
           </Link>
 
-          {(user.role === "sanitation_officer" || user.role === "attendance_admin") && (
+          {(user.role === "apswmo" || user.role === "attendance_admin") && (
             <Link href="/attendance/monthly-report" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                 <Download className="h-6 w-6" strokeWidth={1.8} />
@@ -135,7 +135,7 @@ export default function AttendanceManagementPage() {
             </Link>
           )}
 
-          {(user.role === "attendance_admin" || user.role === "sanitation_officer") && (
+          {(user.role === "attendance_admin" || user.role === "apswmo") && (
             <Link href="/attendance/staff-directory" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                 <ListFilter className="h-6 w-6" strokeWidth={1.8} />
@@ -147,7 +147,7 @@ export default function AttendanceManagementPage() {
             </Link>
           )}
 
-          {(user.role === "attendance_admin" || user.role === "sanitation_officer") && (
+          {(user.role === "attendance_admin" || user.role === "apswmo") && (
             <Link href="/attendance/manage-staff" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                 <UserCog className="h-6 w-6" strokeWidth={1.8} />
@@ -157,7 +157,7 @@ export default function AttendanceManagementPage() {
             </Link>
           )}
 
-          {(user.role === "attendance_admin" || user.role === "sanitation_officer") && (
+          {(user.role === "attendance_admin" || user.role === "apswmo") && (
             <Link href="/attendance/manage-drivers" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                 <Truck className="h-6 w-6" strokeWidth={1.8} />
@@ -167,7 +167,7 @@ export default function AttendanceManagementPage() {
             </Link>
           )}
 
-          {(user.role === "attendance_admin" || user.role === "sanitation_officer") && (
+          {(user.role === "attendance_admin" || user.role === "apswmo") && (
             <Link href="/attendance/manage-assistants" className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-nnm-blue">
                 <Users className="h-6 w-6" strokeWidth={1.8} />

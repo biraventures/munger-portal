@@ -4,7 +4,7 @@ import { MIGRATED_HOLDING_NO_DIGITS, MIGRATED_HOLDING_NO_PREFIX } from "../const
 import { collectorWardScope } from "../middleware/collectorWardGuard";
 import { normalizeWard } from "../utils/ward";
 import type { AdminTokenPayload } from "../types/admin.types";
-import { nextMigratedNumber } from "./holdingNumberSeries.service";
+import { nextMigratedNumbers } from "./holdingNumberSeries.service";
 import { createMigratedHolding, migratedRowProblems, type MigratedRowData } from "./migratedHoldingImport.service";
 
 /**
@@ -18,7 +18,8 @@ import { createMigratedHolding, migratedRowProblems, type MigratedRowData } from
  * The Commissioner can set a record aside (e.g. a duplicate) - it stays listed with the reason, never deleted.
  */
 
-const FIELD_ROLES = ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner"] as const;
+// Field work on old records: a Tax Surveyor in his own wards; the MIG Surveyor (old holdings only) in the wards given to him.
+const FIELD_ROLES = ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"] as const;
 const FIELD_VIEW_ROLES = [...FIELD_ROLES, "city_manager", "deputy_commissioner"] as const;
 const isIn = (roles: readonly string[], u: AdminTokenPayload) => roles.includes(u.role);
 export const migNo = (n: number | string) => `MIG-${String(n).padStart(MIGRATED_HOLDING_NO_DIGITS, "0")}`;
@@ -38,7 +39,15 @@ export interface MigActor {
 }
 const STAGES: MigStage[] = ["operator", "tax_daroga", "city_manager"];
 export const STAGE_LABEL: Record<MigStage, string> = { operator: "Operator", tax_daroga: "Tax Daroga", city_manager: "City Manager" };
-const APPROVAL_VIEW_ROLES = ["operator", "tax_daroga", "city_manager", "commissioner", "deputy_commissioner"];
+const APPROVAL_VIEW_ROLES = [
+  "operator",
+  "tax_daroga",
+  "city_manager",
+  "commissioner",
+  "deputy_commissioner",
+  "agency_project_manager",
+  "agency_team_leader",
+];
 /** The step this login works at (null: the Commissioner - any step - or view only). */
 const myStage = (a: MigActor): MigStage | null => ((STAGES as string[]).includes(a.role) ? (a.role as MigStage) : null);
 function assertApprovalView(a: MigActor) {
@@ -56,6 +65,19 @@ export interface Issue {
   /** Must be corrected before the record can be approved. */
   blocking: boolean;
 }
+
+/**
+ * The record's old PID is also on another record (not set aside) or on another holding - a warning to rectify (correct
+ * the PID, or set the duplicate aside). Worked out at read time, since it changes as other records change.
+ */
+const pidShared = (a: string) => `(${a}.old_pid IS NOT NULL AND (
+  EXISTS (SELECT 1 FROM mig_records o WHERE o.id <> ${a}.id AND o.status <> 'set_aside' AND upper(btrim(o.old_pid)) = upper(btrim(${a}.old_pid)))
+  OR EXISTS (SELECT 1 FROM properties p WHERE upper(btrim(p.old_pid)) = upper(btrim(${a}.old_pid)) AND p.holding_no IS DISTINCT FROM ${a}.holding_no)))`;
+const blockingSql = (a: string) => `${a}.issues @> '[{"blocking": true}]'`;
+/** No problem at all: no error, no warning, no PID clash. */
+const cleanSql = (a: string) => `(jsonb_array_length(${a}.issues) = 0 AND NOT ${pidShared(a)})`;
+/** Warnings only (nothing blocking). */
+const warningSql = (a: string) => `(NOT ${blockingSql(a)} AND NOT ${cleanSql(a)})`;
 
 /** Problems of a record. No owner name or no valid ward blocks approval (field staff could not find it); the rest are warnings. */
 export function recordIssues(d: MigratedRowData, needsReview: string | null): Issue[] {
@@ -112,13 +134,19 @@ interface RecordRow {
   stage: MigStage;
   sent_back_note: string | null;
   pid_shared: boolean;
+  pid_with: string | null;
   entry_status: string | null;
   entry_stage: string | null;
   entry_by: string | null;
+  entry_id: string | null;
+  entry_by_username: string | null;
 }
 
 const num = (v: string | null) => (v === null ? null : Number(v));
 function view(r: RecordRow) {
+  const issues: Issue[] = r.pid_shared
+    ? [...r.issues, { text: `Old PID ${r.old_pid} is also on ${r.pid_with ?? "another record / holding"}`, blocking: false }]
+    : r.issues;
   return {
     id: Number(r.id),
     migNo: r.mig_number ? migNo(r.mig_number) : null,
@@ -143,8 +171,8 @@ function view(r: RecordRow) {
     taxStatus: r.tax_status,
     remarks: r.remarks,
     needsReview: r.needs_review,
-    issues: r.issues,
-    blocking: r.issues.some((i) => i.blocking),
+    issues,
+    blocking: issues.some((i) => i.blocking),
     pidShared: r.pid_shared,
     status: r.status,
     stage: r.status === "pending" ? r.stage : null,
@@ -161,18 +189,33 @@ function view(r: RecordRow) {
     takenUpAt: r.taken_up_at,
     setAsideReason: r.set_aside_reason,
     events: r.events,
-    entry: r.entry_status ? { status: r.entry_status, stage: r.entry_stage, by: r.entry_by } : null,
+    entry: r.entry_status
+      ? {
+          status: r.entry_status,
+          stage: r.entry_stage,
+          by: r.entry_by,
+          id: r.entry_id ? Number(r.entry_id) : null,
+          byUsername: r.entry_by_username,
+        }
+      : null,
   };
 }
 export type MigRecordView = ReturnType<typeof view>;
 
-const SELECT = `SELECT r.*,
-       (r.old_pid IS NOT NULL AND (
-          EXISTS (SELECT 1 FROM mig_records o WHERE o.id <> r.id AND o.status <> 'set_aside' AND upper(btrim(o.old_pid)) = upper(btrim(r.old_pid)))
-          OR EXISTS (SELECT 1 FROM properties p WHERE upper(btrim(p.old_pid)) = upper(btrim(r.old_pid)) AND p.holding_no IS DISTINCT FROM r.holding_no))) AS pid_shared,
-       e.status AS entry_status, e.current_stage AS entry_stage, e.reported_by_display_name AS entry_by
+const SELECT = `SELECT r.*, ${pidShared("r")} AS pid_shared,
+       CASE WHEN r.old_pid IS NOT NULL THEN (
+         SELECT string_agg(t, '; ') FROM (
+           (SELECT concat('ward ', COALESCE(o.ward, '-'), ' old holding ', COALESCE(o.old_holding_no, '-'), ' (', COALESCE(o.owner_name, 'no name'),
+                          CASE WHEN o.mig_number IS NOT NULL THEN ', MIG-' || lpad(o.mig_number::text, ${MIGRATED_HOLDING_NO_DIGITS}, '0') ELSE '' END, ')') AS t
+              FROM mig_records o WHERE o.id <> r.id AND o.status <> 'set_aside' AND upper(btrim(o.old_pid)) = upper(btrim(r.old_pid)) ORDER BY o.id LIMIT 3)
+           UNION ALL
+           (SELECT 'holding ' || p.holding_no FROM properties p
+             WHERE upper(btrim(p.old_pid)) = upper(btrim(r.old_pid)) AND p.holding_no IS DISTINCT FROM r.holding_no LIMIT 3)) x)
+       END AS pid_with,
+       e.status AS entry_status, e.current_stage AS entry_stage, e.reported_by_display_name AS entry_by,
+       e.id AS entry_id, e.reported_by_username AS entry_by_username
   FROM mig_records r
-  LEFT JOIN LATERAL (SELECT d.status, d.current_stage, d.reported_by_display_name FROM property_discrepancy_requests d
+  LEFT JOIN LATERAL (SELECT d.id, d.status, d.current_stage, d.reported_by_display_name, d.reported_by_username FROM property_discrepancy_requests d
                       WHERE d.holding_no = r.holding_no AND d.status IN ('pending', 'reverted') ORDER BY d.id DESC LIMIT 1) e ON true`;
 
 const PAGE = 50;
@@ -218,9 +261,10 @@ export async function listAllRecords(
     params.push(normalizeWard(f.ward));
     where.push(`normalize_ward(r.ward) = $${params.length}`);
   }
-  if (f.issues === "blocking") where.push(`r.issues @> '[{"blocking": true}]'`);
-  else if (f.issues === "warning") where.push(`jsonb_array_length(r.issues) > 0 AND NOT r.issues @> '[{"blocking": true}]'`);
-  else if (f.issues === "none") where.push(`jsonb_array_length(r.issues) = 0`);
+  if (f.issues === "blocking") where.push(blockingSql("r"));
+  else if (f.issues === "warning") where.push(warningSql("r"));
+  else if (f.issues === "pid") where.push(pidShared("r"));
+  else if (f.issues === "none") where.push(cleanSql("r"));
   const s = searchClause(params, f.q);
   if (s) where.push(s);
   const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
@@ -246,6 +290,19 @@ export async function listAllRecords(
       [myStage(a) ?? ""],
     ),
   ]);
+  // Warnings / PID clashes / no problems among the records awaiting approval (the PID check worked out once per record).
+  const { rows: pend } = await pool.query(
+    `WITH p AS MATERIALIZED (
+       SELECT r.stage, normalize_ward(r.ward) AS w, ${blockingSql("r")} AS b, jsonb_array_length(r.issues) = 0 AS empty, ${pidShared("r")} AS pid
+         FROM mig_records r WHERE r.status = 'pending')
+     SELECT count(*) FILTER (WHERE NOT b AND (pid OR NOT empty))::int AS pending_warning,
+            count(*) FILTER (WHERE stage = $1 AND NOT b AND (pid OR NOT empty))::int AS mine_warning,
+            count(*) FILTER (WHERE pid)::int AS pending_pid,
+            count(*) FILTER (WHERE empty AND NOT pid AND ($2::text IS NULL OR w = $2) AND ($3::text IS NULL OR stage = $3))::int AS clean_scope,
+            count(*) FILTER (WHERE stage = $1 AND empty AND NOT pid AND ($2::text IS NULL OR w = $2))::int AS mine_clean_scope
+       FROM p`,
+    [myStage(a) ?? "", f.ward ? normalizeWard(f.ward) : null, f.stage && (STAGES as string[]).includes(f.stage) ? f.stage : null],
+  );
   // Ward-wise counts (for working ward by ward), wards in number order.
   const { rows: wardCounts } = await pool.query(
     `SELECT normalize_ward(ward) AS ward,
@@ -254,19 +311,45 @@ export async function listAllRecords(
             count(*) FILTER (WHERE status = 'pending' AND stage = 'tax_daroga')::int AS at_tax_daroga,
             count(*) FILTER (WHERE status = 'pending' AND stage = 'city_manager')::int AS at_city_manager,
             count(*) FILTER (WHERE status = 'pending' AND issues @> '[{"blocking": true}]')::int AS blocking,
+            count(*) FILTER (WHERE status = 'pending' AND NOT ${blockingSql("r")} AND (x.pid OR jsonb_array_length(issues) > 0))::int AS warning,
+            count(*) FILTER (WHERE status = 'pending' AND jsonb_array_length(issues) = 0 AND NOT x.pid)::int AS clean,
             count(*) FILTER (WHERE status = 'approved')::int AS approved,
             count(*) FILTER (WHERE status = 'taken_up')::int AS taken_up,
             count(*) FILTER (WHERE status = 'finalized')::int AS finalized
-       FROM mig_records WHERE normalize_ward(ward) IS NOT NULL
+       FROM mig_records r
+       LEFT JOIN LATERAL (SELECT ${pidShared("r")} AS pid WHERE r.status = 'pending') x ON true
+      WHERE normalize_ward(ward) IS NOT NULL
       GROUP BY 1 ORDER BY (substring(normalize_ward(ward) from '^[0-9]+'))::int NULLS LAST, 1`,
     [myStage(a) ?? ""],
+  );
+  // Desk-wise pending work (of the chosen ward, if any): approval of the uploaded record, then - once taken up - the
+  // details entry through Tax Surveyor / Tax Daroga, City Manager, DMC and Commissioner.
+  const { rows: desk } = await pool.query(
+    `SELECT count(*) FILTER (WHERE r.status = 'pending' AND r.stage = 'operator')::int AS operator,
+            count(*) FILTER (WHERE r.status = 'pending' AND r.stage = 'tax_daroga')::int AS tax_daroga,
+            count(*) FILTER (WHERE r.status = 'pending' AND r.stage = 'city_manager')::int AS city_manager,
+            count(*) FILTER (WHERE r.status = 'approved')::int AS to_enter,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status IS NULL)::int AS entry_not_submitted,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status = 'pending' AND e.current_stage = 'tax_surveyor')::int AS entry_tax_surveyor,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status = 'pending' AND e.current_stage = 'tax_daroga')::int AS entry_tax_daroga,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status = 'pending' AND e.current_stage = 'city_manager')::int AS entry_city_manager,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status = 'pending' AND e.current_stage = 'deputy_commissioner')::int AS entry_dmc,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status = 'pending' AND e.current_stage = 'commissioner')::int AS entry_commissioner,
+            count(*) FILTER (WHERE r.status = 'taken_up' AND e.status = 'reverted')::int AS entry_sent_back,
+            count(*) FILTER (WHERE r.status = 'finalized')::int AS finalized
+       FROM mig_records r
+       LEFT JOIN LATERAL (SELECT d.status, d.current_stage FROM property_discrepancy_requests d
+                           WHERE d.holding_no = r.holding_no AND d.status IN ('pending', 'reverted') ORDER BY d.id DESC LIMIT 1) e ON true
+      WHERE ($1::text IS NULL OR normalize_ward(r.ward) = $1)`,
+    [f.ward ? normalizeWard(f.ward) : null],
   );
   return {
     records: rows.map(view),
     total: count[0]?.n ?? 0,
     page,
     pageSize: PAGE,
-    totals: totals[0],
+    totals: { ...totals[0], ...pend[0] },
+    desks: desk[0],
     wardCounts,
     myStage: myStage(a),
     isCommissioner: a.role === "commissioner",
@@ -361,58 +444,87 @@ export async function editRecord(u: MigActor, id: number, e: RecordEdit) {
 /**
  * Moves records on from the step they are at - the given ones, or every record awaiting this login's step (optionally of
  * one ward): Operator -> Tax Daroga -> City Manager -> approved with its MIG- number. The Commissioner moves any record
- * straight to approved. Records with a problem to correct first are skipped (counted in the answer).
+ * straight to approved (in bulk: optionally of one step). Records with a problem to correct first are skipped (counted in
+ * the answer); with cleanOnly, so are records with any warning (incl. an old PID also on another record / holding).
  */
-export async function advanceRecords(a: MigActor, sel: { ids?: number[]; allMine?: { ward?: string } }) {
+export async function advanceRecords(
+  a: MigActor,
+  sel: { ids?: number[]; allMine?: { ward?: string; stage?: string; cleanOnly?: boolean } },
+) {
   assertApprovalView(a);
   const st = myStage(a);
   if (!st && a.role !== "commissioner") throw new ApiError(403, "Not allowed.");
   const params: unknown[] = [];
-  let where = `status = 'pending'`;
+  let where = `r.status = 'pending'`;
   if (st) {
     params.push(st);
-    where += ` AND stage = $${params.length}`;
+    where += ` AND r.stage = $${params.length}`;
   }
   if (sel.ids?.length) {
     params.push(sel.ids);
-    where += ` AND id = ANY($${params.length}::bigint[])`;
+    where += ` AND r.id = ANY($${params.length}::bigint[])`;
   } else if (sel.allMine) {
     if (sel.allMine.ward) {
       params.push(normalizeWard(sel.allMine.ward));
-      where += ` AND normalize_ward(ward) = $${params.length}`;
+      where += ` AND normalize_ward(r.ward) = $${params.length}`;
+    }
+    if (!st && sel.allMine.stage && (STAGES as string[]).includes(sel.allMine.stage)) {
+      params.push(sel.allMine.stage);
+      where += ` AND r.stage = $${params.length}`;
     }
   } else throw ApiError.badRequest("Choose the records.");
-  const { rows } = await pool.query<{ id: string; blocking: boolean; stage: MigStage }>(
-    `SELECT id, stage, issues @> '[{"blocking": true}]' AS blocking FROM mig_records WHERE ${where} ORDER BY ${WARD_ORDER.replace(/r\./g, "")}`,
+  const cleanOnly = !!sel.allMine?.cleanOnly;
+  const { rows } = await pool.query<{ id: string; blocking: boolean; clean: boolean; stage: MigStage }>(
+    `SELECT r.id, r.stage, ${blockingSql("r")} AS blocking, ${cleanSql("r")} AS clean FROM mig_records r
+      WHERE ${where} ORDER BY ${WARD_ORDER}`,
     params,
   );
   let moved = 0;
   let approved = 0;
   let skipped = 0;
+  let skippedWarning = 0;
+  // Done in batches with one statement each (not record by record), so that thousands of records finish well within the
+  // time the web server waits for an answer.
+  const toApprove: { id: string; stage: MigStage }[] = [];
+  const toForward: Record<"operator" | "tax_daroga", string[]> = { operator: [], tax_daroga: [] };
   for (const r of rows) {
-    if (r.blocking) {
-      skipped++;
-      continue;
-    }
-    if (a.role === "commissioner" || r.stage === "city_manager") {
-      const n = await nextMigratedNumber();
-      const { rowCount } = await pool.query(
-        `UPDATE mig_records SET status = 'approved', mig_number = $2, approved_by = $3, approved_at = now(), sent_back_note = NULL, updated_at = now(),
-                events = events || $4::jsonb WHERE id = $1 AND status = 'pending' AND stage = $5`,
-        [r.id, n, a.name, event("approved", a.name, migNo(n)), r.stage],
-      );
-      approved += rowCount ?? 0;
-    } else {
-      const next: MigStage = r.stage === "operator" ? "tax_daroga" : "city_manager";
+    if (r.blocking) skipped++;
+    else if (cleanOnly && !r.clean) skippedWarning++;
+    else if (a.role === "commissioner" || r.stage === "city_manager") toApprove.push({ id: r.id, stage: r.stage });
+    else toForward[r.stage as "operator" | "tax_daroga"].push(r.id);
+  }
+  const BATCH = 2000;
+  for (let k = 0; k < toApprove.length; k += BATCH) {
+    const part = toApprove.slice(k, k + BATCH);
+    const nums = await nextMigratedNumbers(part.length);
+    const { rowCount } = await pool.query(
+      `UPDATE mig_records m SET status = 'approved', mig_number = u.n, approved_by = $4, approved_at = now(), sent_back_note = NULL, updated_at = now(),
+              events = m.events || jsonb_build_array(jsonb_build_object(
+                'at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'action', 'approved', 'by', $4::text,
+                'note', 'MIG-' || lpad(u.n::text, ${MIGRATED_HOLDING_NO_DIGITS}, '0')))
+         FROM unnest($1::bigint[], $2::bigint[], $3::text[]) AS u(id, n, stage)
+        WHERE m.id = u.id AND m.status = 'pending' AND m.stage = u.stage`,
+      [part.map((r) => r.id), nums, part.map((r) => r.stage), a.name],
+    );
+    approved += rowCount ?? 0;
+  }
+  for (const stage of ["operator", "tax_daroga"] as const) {
+    const next: MigStage = stage === "operator" ? "tax_daroga" : "city_manager";
+    for (let k = 0; k < toForward[stage].length; k += BATCH) {
       const { rowCount } = await pool.query(
         `UPDATE mig_records SET stage = $2, sent_back_note = NULL, updated_at = now(), events = events || $3::jsonb
-          WHERE id = $1 AND status = 'pending' AND stage = $4`,
-        [r.id, next, event(r.stage === "operator" ? "verified" : "reviewed and forwarded", a.name, `to ${STAGE_LABEL[next]}`), r.stage],
+          WHERE id = ANY($1::bigint[]) AND status = 'pending' AND stage = $4`,
+        [
+          toForward[stage].slice(k, k + BATCH),
+          next,
+          event(stage === "operator" ? "verified" : "reviewed and forwarded", a.name, `to ${STAGE_LABEL[next]}`),
+          stage,
+        ],
       );
       moved += rowCount ?? 0;
     }
   }
-  return { forwarded: moved, approved, skippedBlocking: skipped };
+  return { forwarded: moved, approved, skippedBlocking: skipped, skippedWarning };
 }
 
 /** Records awaiting this login's step (for the dashboard badge); the Commissioner: all awaiting approval. */
@@ -476,10 +588,36 @@ export async function setAside(u: MigActor, id: number, reason: string | null) {
 
 // ---------- field staff ----------
 
+/**
+ * The wards whose old records a field login works on: a Tax Collector his collection wards, a Tax Surveyor the wards
+ * the Commissioner assigned him, a MIG Surveyor the wards assigned to him for old holdings; null = every ward (Tax Daroga,
+ * Commissioner; CM and DMC view).
+ */
+async function fieldWardScope(u: AdminTokenPayload): Promise<string[] | null> {
+  if (u.role === "tax_collector") return ((await collectorWardScope(u)) ?? []).map((w) => normalizeWard(w));
+  if (u.role === "tax_surveyor") {
+    const { rows } = await pool.query<{ ward: string }>(`SELECT ward FROM tax_surveyor_wards WHERE surveyor_username = $1`, [u.username]);
+    return rows.map((r) => normalizeWard(r.ward));
+  }
+  if (u.role === "mig_surveyor") {
+    const { rows } = await pool.query<{ ward: string }>(`SELECT ward FROM mig_surveyor_wards WHERE surveyor_username = $1`, [u.username]);
+    return rows.map((r) => normalizeWard(r.ward));
+  }
+  return null;
+}
+
 /** Tax Collector / Surveyor / Daroga / Commissioner (CM, DMC view): approved MIG records and those being entered, ward-wise. */
-export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string; ward?: string; q?: string; page?: number }) {
+/** The printable ward list: every record of one ward in old holding number order (so a locality is surveyed together). */
+const PRINT_LIMIT = 5000;
+const PRINT_ORDER = `NULLIF(regexp_replace(COALESCE(r.old_holding_no, ''), '[^0-9]', '', 'g'), '')::numeric NULLS LAST, r.old_holding_no NULLS LAST, r.id`;
+
+export async function listFieldRecords(
+  u: AdminTokenPayload,
+  f: { show?: string; ward?: string; q?: string; page?: number; printList?: boolean },
+) {
+  if (f.printList && !f.ward) throw ApiError.badRequest("Choose a ward to download its survey list.");
   if (!isIn(FIELD_VIEW_ROLES, u)) throw new ApiError(403, "Not allowed.");
-  const scope = u.role === "tax_collector" ? ((await collectorWardScope(u)) ?? []) : null;
+  const scope = await fieldWardScope(u);
   const params: unknown[] = [];
   const where = [
     f.show === "taken_up" ? `r.status = 'taken_up'` : f.show === "all" ? `r.status IN ('approved', 'taken_up')` : `r.status = 'approved'`,
@@ -499,7 +637,12 @@ export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string;
   const w = `WHERE ${where.join(" AND ")}`;
   const [{ rows: count }, { rows }, { rows: wards }] = await Promise.all([
     pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM mig_records r ${w}`, params),
-    pool.query<RecordRow>(`${SELECT} ${w} ORDER BY ${WARD_ORDER} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`, params),
+    pool.query<RecordRow>(
+      f.printList
+        ? `${SELECT} ${w} ORDER BY ${PRINT_ORDER} LIMIT ${PRINT_LIMIT}`
+        : `${SELECT} ${w} ORDER BY ${WARD_ORDER} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`,
+      params,
+    ),
     pool.query<{ ward: string }>(
       `SELECT DISTINCT normalize_ward(ward) AS ward FROM mig_records WHERE status IN ('approved', 'taken_up') AND ward IS NOT NULL ${scope ? `AND normalize_ward(ward) = ANY($1::text[])` : ""}
         ORDER BY 1`,
@@ -523,7 +666,10 @@ export async function listFieldRecords(u: AdminTokenPayload, f: { show?: string;
  */
 export async function takeUp(u: AdminTokenPayload, id: number): Promise<{ holdingNo: string }> {
   if (!isIn(FIELD_ROLES, u))
-    throw new ApiError(403, "Only a Tax Collector, Tax Surveyor, Tax Daroga or the Municipal Commissioner can add the details.");
+    throw new ApiError(
+      403,
+      "Only a Tax Collector, Tax Surveyor, MIG Surveyor, Tax Daroga or the Municipal Commissioner can add the details.",
+    );
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -535,10 +681,8 @@ export async function takeUp(u: AdminTokenPayload, id: number): Promise<{ holdin
       return { holdingNo: r.holding_no }; // someone already started - continue on that holding
     }
     if (r.status !== "approved" || !r.mig_number) throw ApiError.badRequest("This record is not open for entry.");
-    if (u.role === "tax_collector") {
-      const scope = (await collectorWardScope(u)) ?? [];
-      if (!scope.includes(normalizeWard(r.ward ?? ""))) throw new ApiError(403, "This record is not in your wards.");
-    }
+    const scope = await fieldWardScope(u);
+    if (scope && !scope.includes(normalizeWard(r.ward ?? ""))) throw new ApiError(403, "This record is not in your wards.");
     const holdingNo = holdingFor(r.mig_number);
     const { rows: exists } = await client.query(`SELECT 1 FROM properties WHERE holding_no = $1`, [holdingNo]);
     if (!exists[0]) {

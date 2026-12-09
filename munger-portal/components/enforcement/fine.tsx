@@ -7,9 +7,11 @@ import { Card, ErrorLine, fmtDateTime, inputClass, labelClass, money, outlineBtn
 
 /** Fine for either module: officer imposes (amount typed each time), then payment is recorded from the POS machine only. */
 export function FineSection({
-  fine, base, canImpose, blockedReason, officer, defaultEmail, onChanged,
+  fine, base, canImpose, blockedReason, officer, defaultEmail, onChanged, instantAllowed = false,
 }: {
   fine: Fine | null; base: string; canImpose: boolean; blockedReason?: string | null; officer: boolean; defaultEmail?: string | null; onChanged: () => void;
+  /** Mobile court: a fine on the spot is allowed at this stage even though the after-notice fine is not. */
+  instantAllowed?: boolean;
 }) {
   const [amount, setAmount] = useState("");
   const [legalBasis, setLegalBasis] = useState("");
@@ -81,16 +83,23 @@ export function FineSection({
   }
 
   if (!officer) return null;
-  if (!canImpose) return blockedReason ? <Card title="Fine"><p className="text-sm text-slate-500">{blockedReason}</p></Card> : null;
+  const instant = !canImpose && instantAllowed;
+  if (!canImpose && !instant) return blockedReason ? <Card title="Fine"><p className="text-sm text-slate-500">{blockedReason}</p></Card> : null;
 
   return (
-    <Card title="Impose fine" tone="warn">
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => call("POST", `${base}/fine`, { amount: Number(amount), legalBasis, reason, email: email || null })); }}>
+    <Card title={instant ? "Instant fine (on the spot)" : "Impose fine"} tone="warn">
+      {instant && blockedReason && (
+        <p className="mb-3 text-xs text-slate-500">
+          For a fine after the notice: {blockedReason} Use this form only if the violation calls for a fine on the spot.
+        </p>
+      )}
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => call("POST", `${base}/fine`, { amount: Number(amount), legalBasis, reason, email: email || null, ...(instant ? { instant: true } : {}) })); }}>
         <div><label className={labelClass}>Fine amount (Rs)</label><input required type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} /></div>
         <div><label className={labelClass}>Act / section it is imposed under</label><input required minLength={5} value={legalBasis} onChange={(e) => setLegalBasis(e.target.value)} className={inputClass} placeholder="e.g. Bihar Municipal Act, 2007 - section ..." /></div>
         <div><label className={labelClass}>Reason</label><textarea required minLength={5} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} /></div>
         <div><label className={labelClass}>Email for receipt (optional)</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} /></div>
-        <button disabled={busy} className={primaryBtn}>{busy ? "Saving..." : "Impose fine"}</button>
+        <button disabled={busy} className={primaryBtn}>{busy ? "Saving..." : instant ? "Impose instant fine" : "Impose fine"}</button>
+        <p className="text-xs text-slate-500">Collect it on the POS machine (its slip is the receipt), then record the POS transaction reference here.</p>
       </form>
       <ErrorLine message={error} />
     </Card>

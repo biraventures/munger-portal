@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, FilePlus2, Loader2, Search, XCircle } from "
 import { OperatorHeader } from "@/components/operator-header";
 import { useOperatorGuard } from "@/lib/use-operator-guard";
 import { TradeLicenseDocumentList } from "@/components/trade-license-documents";
+import { PrintLicenceButton } from "@/components/trade-license/print-licence-button";
 import { openOperatorTradeLicenseDocument } from "@/lib/trade-license-api";
 import {
   fetchTradeLicenseApplicationByNumber,
@@ -81,7 +82,7 @@ export default function OperatorTradeLicensePage() {
       <main className="mx-auto max-w-3xl px-6 py-10">
         <h1 className="mb-1 text-2xl font-semibold text-slate-900">Trade License</h1>
         <p className="mb-6 text-sm text-slate-500">
-          Search by application number to check documents received, or record a new application taken offline.
+          Search by application or licence number to check documents received, print an issued licence, or record a new application taken offline.
         </p>
 
         <div className="mb-6 flex flex-col gap-3 sm:flex-row">
@@ -89,7 +90,7 @@ export default function OperatorTradeLicensePage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. TL-2026-00001"
+              placeholder="Application no. (TL-2026-00001) or licence no. (TLA00336/2026)"
               className={inputClass}
             />
             <button
@@ -126,6 +127,14 @@ export default function OperatorTradeLicensePage() {
                   {detail.application.status} — {detail.application.current_stage.replace(/_/g, " ")}
                 </span>
               </div>
+              {detail.application.status === "approved" && detail.application.license_number && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                  <span>
+                    Licence No. <b className="font-mono">{detail.application.license_number}</b>
+                  </span>
+                  <PrintLicenceButton application={detail.application} />
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                 <div>
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Applicant</span>

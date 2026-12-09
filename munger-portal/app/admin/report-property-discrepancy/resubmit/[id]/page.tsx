@@ -34,13 +34,14 @@ export default function ResubmitDiscrepancyPage() {
   const id = Number(params.id);
 
   const [holdingNo, setHoldingNo] = useState("");
+  const isOld = holdingNo.toUpperCase().startsWith("MUNG-MIG-");
   const [revertComment, setRevertComment] = useState<string | null>(null);
   const [discrepancyNotes, setDiscrepancyNotes] = useState("");
   const [form, setForm] = useState<AdminPropertyFormState | null>(null);
   const [originalFloors, setOriginalFloors] = useState<AdminPropertyFormState["floors"]>([]);
   const [originalForm, setOriginalForm] = useState<AdminPropertyFormState | null>(null);
   // Photos already on the request - kept unless retaken.
-  const [onFile, setOnFile] = useState({ site: false, aadhaar: false, owner: false });
+  const [onFile, setOnFile] = useState({ site: false, aadhaar: false, owner: false, receipt: false });
   const [formOptions, setFormOptions] = useState<FormOptions | null>(null);
   const [capture, setCapture] = useState<CaptureState>(blankCaptureState());
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,13 +63,18 @@ export default function ResubmitDiscrepancyPage() {
         setDiscrepancyNotes(request.discrepancy_notes);
         setRevertComment(request.revert_comment ? `${request.reverted_by ?? "Reviewer"}: "${request.revert_comment}"` : null);
         setForm(propertyFormFromProposedData(request.proposed_data));
-        setOnFile({ site: !!request.photo_path, aadhaar: !!request.aadhaar_photo_path, owner: !!request.owner_photo_path });
+        setOnFile({
+          site: !!request.photo_path,
+          aadhaar: !!request.aadhaar_photo_path,
+          owner: !!request.owner_photo_path,
+          receipt: !!request.previous_receipt_photo_path,
+        });
         // The holding's floors as now recorded - to see whether the report changes them.
         fetchFullPropertyAdmin(request.holding_no)
           .then((r) => {
             if (!r.property) return;
             const recorded = propertyFormFromExisting(r.property, r.floors ?? []);
-            setOriginalFloors(recorded.floors);
+            setOriginalFloors((r.floors ?? []).length > 0 ? recorded.floors : []);
             setOriginalForm(recorded);
           })
           .catch(() => undefined);
@@ -98,8 +104,10 @@ export default function ResubmitDiscrepancyPage() {
         site: !!capture.photoFile || onFile.site,
         aadhaar: !!capture.aadhaarFile || onFile.aadhaar,
         owner: !!capture.ownerFile || onFile.owner,
+        receipt: !!capture.previousReceiptFile || onFile.receipt,
       },
       form,
+      isOld,
     );
     if (photoProblem) {
       setSubmitError(photoProblem);
@@ -110,7 +118,7 @@ export default function ResubmitDiscrepancyPage() {
     try {
       const [photoBase64Data, previousReceiptPhotoBase64Data, aadhaarPhotoBase64Data, ownerPhotoBase64Data] = await Promise.all([
         capture.photoFile ? fileToBase64(capture.photoFile) : undefined,
-        capture.previousReceiptFile ? fileToBase64(capture.previousReceiptFile) : undefined,
+        capture.previousReceiptFile && !form.receiptRefused ? fileToBase64(capture.previousReceiptFile) : undefined,
         capture.aadhaarFile && !form.ownerDeceased && !form.aadhaarRefused ? fileToBase64(capture.aadhaarFile) : undefined,
         capture.ownerFile ? fileToBase64(capture.ownerFile) : undefined,
       ]);
@@ -140,7 +148,7 @@ export default function ResubmitDiscrepancyPage() {
     return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Loading…</div>;
   }
 
-  if (!["tax_collector", "tax_surveyor", "tax_daroga", "commissioner"].includes(admin.role)) {
+  if (!["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"].includes(admin.role)) {
     return (
       <div className="min-h-screen bg-slate-50">
         <AdminHeader admin={admin} />
@@ -215,6 +223,7 @@ export default function ResubmitDiscrepancyPage() {
               hideAadhaar={form.ownerDeceased || form.aadhaarRefused}
               needs={photoNeeds}
               onFile={onFile}
+              oldHolding={isOld ? { form, onFormChange: setForm } : undefined}
             />
             <p className="-mt-4 text-xs text-slate-400">
               Leaving a photo slot empty on resubmission keeps the one already on file from your original report.

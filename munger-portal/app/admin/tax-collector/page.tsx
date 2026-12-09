@@ -10,6 +10,7 @@ import type { HoldingDocumentStatus } from "@/lib/aadhaar";
 import { fetchNoticePrintPositions, type NoticePrintPosition } from "@/lib/agency-api";
 import { PrintedNoticeLocation } from "@/components/admin/printed-notice-location";
 import { AdminHeader } from "@/components/admin-header";
+import { UserChargeChoice } from "@/components/user-charge-choice";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { FieldVerificationCapture } from "@/components/admin/field-verification-capture";
 import { SolidWasteTypeCard } from "@/components/admin/solid-waste-type-card";
@@ -29,6 +30,7 @@ import {
   fetchPropertyForCollector,
   fetchHoldingDocumentStatus,
   fetchUnsettledDemandNoticesAdmin,
+  reissueWithoutUserChargeAdmin,
   submitPaymentAdmin,
   requestCancellationAdmin,
   reportCollectionIssue,
@@ -144,6 +146,7 @@ export default function TaxCollectorPage() {
   const [instrument, setInstrument] = useState<InstrumentValue>(EMPTY_INSTRUMENT);
   const [showFullReceipt, setShowFullReceipt] = useState(false);
   const [collecting, setCollecting] = useState(false);
+  const [includeUserCharge, setIncludeUserCharge] = useState(true);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
@@ -294,11 +297,18 @@ export default function TaxCollectorPage() {
     }
   }
 
+  // Paying the solid waste user charge is optional (included by default).
+  const selectedNotice = notices?.find((n) => n.demandNo === selectedDemandNo) ?? null;
+  // Optional only where the user charge is above ₹1,000 a year; otherwise it is collected as before.
+  const userCharge = selectedNotice?.userChargeOptional ? Number(selectedNotice.solidWasteCharge ?? 0) : 0;
+  const leaveOutUserCharge = !includeUserCharge && userCharge > 0;
+  const amountDue = selectedNotice ? Number(selectedNotice.totalAmountDemanded) - (leaveOutUserCharge ? userCharge : 0) : 0;
+
   async function handleCollectPayment() {
     if (!result?.property || !selectedDemandNo) return;
     const selected = notices?.find((n) => n.demandNo === selectedDemandNo);
     if (!selected) return;
-    const instErr = instrumentError(paymentMode ?? "", instrument, Number(selected.totalAmountDemanded));
+    const instErr = instrumentError(paymentMode ?? "", instrument, amountDue);
     if (instErr) {
       setError(instErr);
       return;
@@ -642,15 +652,17 @@ export default function TaxCollectorPage() {
                       </select>
                       <InstrumentFields
                         paymentMode={paymentMode ?? ""}
-                        amountDemanded={
-                          notices.find((n) => n.demandNo === selectedDemandNo)
-                            ? Number(notices.find((n) => n.demandNo === selectedDemandNo)!.totalAmountDemanded)
-                            : null
-                        }
+                        amountDemanded={selectedNotice ? amountDue : null}
                         value={instrument}
                         onChange={setInstrument}
                         inputClassName={inputClass}
                       />
+                    </div>
+                    <div className="mb-3">
+                      <UserChargeChoice amount={userCharge} include={includeUserCharge} onChange={setIncludeUserCharge} />
+                      {leaveOutUserCharge && (
+                        <p className="mt-1 text-sm font-semibold text-slate-800">Amount to collect: ₹{amountDue.toLocaleString("en-IN")}</p>
+                      )}
                     </div>
                     {docStatus && !docStatus.collectionComplete && (
                       <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
@@ -900,7 +912,10 @@ export default function TaxCollectorPage() {
               <div className="border-t border-slate-200 pt-2.5 flex justify-between items-baseline">
                 <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">Final Amount:</span>
                 <span className="font-mono text-lg font-bold text-nnm-blue">
-                  ₹{Number(notices?.find((n) => n.demandNo === selectedDemandNo)?.totalAmountDemanded ?? 0).toLocaleString("en-IN")}
+                  ₹{amountDue.toLocaleString("en-IN")}
+                  {leaveOutUserCharge && (
+                    <span className="block text-xs font-normal text-slate-500">without the solid waste user charge (stays due)</span>
+                  )}
                 </span>
               </div>
             </div>

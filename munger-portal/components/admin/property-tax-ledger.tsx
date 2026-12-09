@@ -8,6 +8,8 @@ import type { PrintableReceiptHistory } from "@/lib/operator-api";
 import type { PropertyReport, ReportDemandNotice, ReportPayment } from "@/lib/admin-property-api";
 import { NoticeView } from "@/components/operator/notice-view";
 import { ReceiptReprintView } from "@/components/operator/receipt-reprint-view";
+import { PaymentCorrectionDialog } from "@/components/admin/payment-correction-dialog";
+import { decidePaymentCorrections, yearsLabel } from "@/lib/payment-correction-api";
 
 /**
  * Property-wise report: every demand notice and every payment of the holding, with reprints. A year paid by two valid
@@ -47,7 +49,28 @@ const noticePeriod = (n: ReportDemandNotice) =>
 const paidYear = (t: ReportPayment) => (t.part_payment && t.paid_through_year ? t.paid_through_year : t.notice_year);
 const validPayment = (t: ReportPayment) => !t.cancelled && t.status === "success";
 
-export function PropertyTaxLedger({ report }: { report: PropertyReport }) {
+export function PropertyTaxLedger({ report, role, onChanged }: { report: PropertyReport; role?: string; onChanged?: (msg: string) => void }) {
+  const corrections = report.paymentCorrections ?? [];
+  const [correcting, setCorrecting] = useState<{ payment: ReportPayment; yearMissing: boolean } | null>(null);
+
+  async function decide(id: number, approve: boolean) {
+    let remarks: string | null = null;
+    if (!approve) {
+      remarks = window.prompt("Why is this correction rejected?")?.trim() || null;
+      if (!remarks) return;
+    }
+    setBusy(`decide:${id}`);
+    setError(null);
+    try {
+      await decidePaymentCorrections([id], approve, remarks);
+      onChanged?.(approve ? "Correction approved - the receipt is corrected." : "Correction rejected.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the decision.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const notices = report.demandNotices ?? [];
   const payments = report.payments ?? [];
   const online = report.onlineOrders ?? [];
@@ -102,6 +125,18 @@ export function PropertyTaxLedger({ report }: { report: PropertyReport }) {
     >
       {busy === `${kind}:${id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Printer className="h-3 w-3" />} View
     </button>
+  );
+
+  const correctionDialog = correcting && (
+    <PaymentCorrectionDialog
+      payment={correcting.payment}
+      yearMissing={correcting.yearMissing}
+      onClose={() => setCorrecting(null)}
+      onSent={(msg) => {
+        setCorrecting(null);
+        onChanged?.(msg);
+      }}
+    />
   );
 
   return (
@@ -160,6 +195,9 @@ export function PropertyTaxLedger({ report }: { report: PropertyReport }) {
               <tbody>
                 {payments.map((t) => {
                   const year = paidYear(t);
+                  const yearMissing = !year && !t.arrear_periods_paid && !t.demand_no;
+                  const pending = corrections.filter((c) => c.receipt_no === t.receipt_no && c.status === "pending");
+                  const canCorrect = role === "tax_daroga" && !t.cancelled && t.status === "success";
                   return (
                     <tr key={t.receipt_no} className={`border-t border-slate-100 align-top ${doubleReceipts.has(t.receipt_no) ? "bg-red-50" : t.cancelled ? "text-slate-400" : ""}`}>
                       <td className="py-2 pr-3 font-mono">{t.receipt_no}</td>
@@ -171,10 +209,16 @@ export function PropertyTaxLedger({ report }: { report: PropertyReport }) {
                           <>
                             {t.part_payment ? "Arrears" : "Tax"} till <b>{year}</b>
                           </>
+                        ) : yearMissing ? (
+                          <span className="font-semibold text-red-700">Year not recorded</span>
+                        ) : t.arrear_periods_paid?.startsWith("Paid for") ? (
+                          <b>{t.arrear_periods_paid}</b>
                         ) : (
                           "-"
                         )}
-                        {t.arrear_periods_paid && <div className="text-[11px] text-slate-500">Arrears: {t.arrear_periods_paid}</div>}
+                        {t.arrear_periods_paid && !t.arrear_periods_paid.startsWith("Paid for") && (
+                          <div className="text-[11px] text-slate-500">Arrears: {t.arrear_periods_paid}</div>
+                        )}
                         {t.demand_no && <div className="text-[11px] text-slate-500">Notice {t.demand_no}</div>}
                       </td>
                       <td className="py-2 pr-3">
@@ -196,6 +240,33 @@ export function PropertyTaxLedger({ report }: { report: PropertyReport }) {
                       </td>
                       <td className="py-2">
                         <OpenBtn kind="receipt" id={t.receipt_no} />
+                        {canCorrect && (
+                          <button
+                            onClick={() => setCorrecting({ payment: t, yearMissing })}
+                            className={`mt-1 block rounded-md px-2 py-1 text-[11px] font-semibold ${yearMissing ? "bg-red-600 text-white" : "border border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+                          >
+                            {yearMissing ? "Enter year paid for" : "Correct date / year"}
+                          </button>
+                        )}
+                        {pending.map((c) => (
+                          <div key={c.id} className="mt-1 rounded-md border border-amber-200 bg-amber-50 p-1.5 text-[11px] text-amber-800">
+                            Waiting for the Commissioner:{" "}
+                            {c.kind === "date" ? `date → ${c.new_date?.split("-").reverse().join("-")}` : `paid for ${yearsLabel(c.year_from!, c.year_to!)}`}
+                            <span className="block text-amber-700">
+                              {c.reason} - {c.requested_by_name}
+                            </span>
+                            {role === "commissioner" && (
+                              <span className="mt-1 flex gap-1">
+                                <button onClick={() => decide(c.id, true)} disabled={busy !== null} className="rounded bg-green-700 px-2 py-0.5 font-semibold text-white disabled:opacity-60">
+                                  Approve
+                                </button>
+                                <button onClick={() => decide(c.id, false)} disabled={busy !== null} className="rounded bg-red-700 px-2 py-0.5 font-semibold text-white disabled:opacity-60">
+                                  Reject
+                                </button>
+                              </span>
+                            )}
+                          </div>
+                        ))}
                       </td>
                     </tr>
                   );
@@ -257,6 +328,7 @@ export function PropertyTaxLedger({ report }: { report: PropertyReport }) {
           </div>
         )}
       </section>
+      {correctionDialog}
     </>
   );
 }

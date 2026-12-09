@@ -34,7 +34,7 @@ export default function ManageStaffPage() {
   // Sanitation officers can view the roster and transfer workers
   // between wards; only attendance_admin can create, rename, or
   // deactivate - the page below hides those sections for officers.
-  const user = useAttendanceGuard(["attendance_admin", "sanitation_officer"]);
+  const user = useAttendanceGuard(["attendance_admin", "apswmo"]);
   const isAdmin = user?.role === "attendance_admin";
   const [wards, setWards] = useState<AttendanceWard[]>([]);
   const [shifts, setShifts] = useState<AttendanceShift[]>([]);

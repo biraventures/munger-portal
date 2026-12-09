@@ -152,3 +152,12 @@ export async function bounceInstrument(receiptNo: string, by: { id: number; name
     await updateLedgerStatus(receiptNo, LEDGER_STATUS.bounced, by.id, `${label}: ${reason.trim()}`, client);
   });
 }
+
+/** Collections still to be reconciled: waiting for the Project Manager (pending) and for the Tax Daroga (pm_verified). */
+export async function instrumentCounts(): Promise<{ pending: number; pmVerified: number }> {
+  const { rows } = await pool.query<{ pending: number; pm_verified: number }>(
+    `SELECT count(*) FILTER (WHERE reconcile_status = 'pending')::int AS pending, count(*) FILTER (WHERE reconcile_status = 'pm_verified')::int AS pm_verified
+       FROM transactions WHERE receipt_no IS NOT NULL AND cancelled = FALSE AND reconcile_status IN ('pending', 'pm_verified')`,
+  );
+  return { pending: rows[0]?.pending ?? 0, pmVerified: rows[0]?.pm_verified ?? 0 };
+}

@@ -3,7 +3,7 @@ import type { UnsettledDemandNotice } from "./demand-notice-api";
 import type { PaymentInput, ReceiptData } from "./payment-api";
 import type { PaymentFormApi } from "@/components/operator/payment-form";
 import type { DocumentHistoryApi } from "@/components/operator/property-document-history";
-import { fetchDemandNoticeReprintAdmin, fetchReceiptReprintAdmin } from "./admin-api";
+import { fetchDemandNoticeReprintAdmin, fetchReceiptReprintAdmin, reissueWithoutUserChargeAdmin } from "./admin-api";
 import type { DemandNoticeHistoryEntry, PaymentHistoryEntry } from "./operator-api";
 
 /** The Agency Operator's holding tax collection - the same endpoints as the counter, with the admin (agency) session. */
@@ -73,7 +73,7 @@ async function fetchPayments(holdingNo: string): Promise<PaymentHistoryEntry[]> 
   return ((await res.json()) as { history: PaymentHistoryEntry[] }).history;
 }
 
-export const agencyPaymentApi: PaymentFormApi = { fetchUnsettled, submit };
+export const agencyPaymentApi: PaymentFormApi = { fetchUnsettled, submit, reissueWithoutUserCharge: reissueWithoutUserChargeAdmin };
 
 /** View and reprint only - no "Cancel" (requestCancellation is left out on purpose). */
 export const agencyHistoryApi: DocumentHistoryApi = {

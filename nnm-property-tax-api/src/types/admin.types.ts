@@ -1,13 +1,13 @@
 export type AdminRole =
   | "tax_daroga"
   | "tax_surveyor"
+  | "mig_surveyor"
   | "tax_collector"
   | "mutation_nodal_clerk"
   | "deputy_commissioner"
   | "commissioner"
   | "stall_prabhari"
   | "city_manager"
-  | "trade_license_nodal"
   | "assistant_town_planning_supervisor"
   | "assistant_architect"
   | "je_mechanical"
@@ -26,13 +26,13 @@ export type AdminRole =
 export const ADMIN_ROLES: AdminRole[] = [
   "tax_daroga",
   "tax_surveyor",
+  "mig_surveyor",
   "tax_collector",
   "mutation_nodal_clerk",
   "deputy_commissioner",
   "commissioner",
   "stall_prabhari",
   "city_manager",
-  "trade_license_nodal",
   "assistant_town_planning_supervisor",
   "assistant_architect",
   "je_mechanical",
@@ -52,13 +52,13 @@ export const ADMIN_ROLES: AdminRole[] = [
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   tax_daroga: "Tax Daroga",
   tax_surveyor: "Tax Surveyor",
+  mig_surveyor: "MIG Surveyor",
   tax_collector: "Tax Collector",
   mutation_nodal_clerk: "Mutation Nodal Clerk",
   deputy_commissioner: "Deputy Municipal Commissioner",
   commissioner: "Municipal Commissioner",
-  stall_prabhari: "Stall Prabhari",
+  stall_prabhari: "Stall Prabhari (Trade Licence Nodal)",
   city_manager: "City Manager",
-  trade_license_nodal: "Trade License Nodal",
   assistant_town_planning_supervisor: "Assistant Town Planning Supervisor",
   assistant_architect: "Assistant Architect",
   je_mechanical: "JE - Mechanical",
@@ -84,7 +84,8 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
  * applies the change; not every request needs to reach the end of this
  * list.
  */
-export const APPROVAL_STAGE_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "deputy_commissioner", "commissioner"];
+/** The mutation chain (Dec 2026: it ends with the City Manager - no DMC / Commissioner stage; migration 211). */
+export const APPROVAL_STAGE_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "city_manager"];
 /** Every desk a property change can wait at, for the "pending at each desk" counts - the mutation chain plus the City
  * Manager, who has changes of use / back-dated floor changes (USE_CHANGE_STAGE_ORDER). Display only, not routing. */
 export const PENDING_DESK_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "mutation_nodal_clerk", "city_manager", "deputy_commissioner", "commissioner"];
@@ -93,8 +94,8 @@ export const PENDING_DESK_ORDER: AdminRole[] = ["tax_daroga", "tax_surveyor", "m
  * The next desk. The Tax Surveyor's field report is part of a MUTATION only (owner change, migration 140); every other
  * edit goes from the Tax Daroga straight to the Mutation Nodal Clerk.
  */
-/** A change of use / back-dated floor change: Tax Daroga -> City Manager -> Deputy Commissioner. */
-export const USE_CHANGE_STAGE_ORDER: AdminRole[] = ["tax_daroga", "city_manager", "deputy_commissioner"];
+/** A change of use / back-dated floor change: Tax Daroga -> City Manager (final). */
+export const USE_CHANGE_STAGE_ORDER: AdminRole[] = ["tax_daroga", "city_manager"];
 
 export function nextApprovalStage(stage: AdminRole, tier?: string | null): AdminRole | null {
   const order =
@@ -174,10 +175,11 @@ export function nextShopPublicationStage(stage: AdminRole): AdminRole | "approve
  * through — a third, separate chain. Only 3 stages, and unlike the
  * other two chains, this one's final approval sits at Deputy
  * Commissioner, not Commissioner. City Manager is shared with the shop
- * chain (same officer, different duty); Trade License Nodal is
- * specific to this chain alone.
+ * chain (same officer, different duty); the Stall Prabhari is also the
+ * Trade Licence Nodal (the separate role was merged in, migration 196).
  */
-export const TRADE_LICENSE_APPROVAL_STAGE_ORDER: AdminRole[] = ["trade_license_nodal", "city_manager", "deputy_commissioner"];
+// The City Manager is the issuing authority: their approval issues the licence (no DMC stage since Dec 2026, migration 208).
+export const TRADE_LICENSE_APPROVAL_STAGE_ORDER: AdminRole[] = ["stall_prabhari", "city_manager"];
 
 export function nextTradeLicenseApprovalStage(stage: AdminRole): AdminRole | null {
   const idx = TRADE_LICENSE_APPROVAL_STAGE_ORDER.indexOf(stage);

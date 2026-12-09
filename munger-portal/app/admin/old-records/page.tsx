@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronLeft, ChevronRight, ClipboardList, Loader2, Search } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ClipboardList, Loader2, Printer, Search } from "lucide-react";
+import { SurveyWardListPrint, type SurveyWardList } from "@/components/survey-ward-list";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { ADMIN_ROLE_LABELS, type AdminRole } from "@/lib/admin-auth";
 import { fetchFieldMigRecords, latestArv, takeUpMigRecord, type MigRecord } from "@/lib/mig-records-api";
 
-const VIEWERS = ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner", "city_manager", "deputy_commissioner"];
+const VIEWERS = ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner", "city_manager", "deputy_commissioner"];
 const input = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-nnm-blue focus:outline-none";
 type Show = "approved" | "taken_up";
 
@@ -29,6 +30,36 @@ export default function OldRecordsPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchFieldMigRecords>> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [printList, setPrintList] = useState<SurveyWardList | null>(null);
+  const [preparing, setPreparing] = useState(false);
+
+  /** The whole ward's list (this tab), in old holding number order, to print / download and carry into the field. */
+  async function openWardList() {
+    if (!ward) return;
+    setError(null);
+    setPreparing(true);
+    try {
+      const res = await fetchFieldMigRecords({ show, ward, printList: "1" });
+      setPrintList({
+        title: show === "approved" ? "Old Records (MIG) - survey list" : "Old Records being entered (MUNG-MIG)",
+        subtitle: `Ward ${ward} · ${res.records.length} holding${res.records.length === 1 ? "" : "s"}`,
+        columns: ["Old holding no.", show === "approved" ? "MIG no." : "Holding no.", "Old PID", "Owner", "Last paid", "ARV"],
+        rows: res.records.map((r) => [
+          r.oldHoldingNo ?? "",
+          (show === "approved" ? r.migNo : r.holdingNo) ?? "",
+          r.oldPid ?? "",
+          `${r.ownerName ?? ""}${r.relativeName ? ` ${r.relation ?? ""} ${r.relativeName}` : ""}`,
+          r.lastPaymentYear ?? "",
+          latestArv(r) !== null ? latestArv(r)!.toLocaleString("en-IN") : "",
+        ]),
+        fileName: `ward-${ward}-${show === "approved" ? "mig-survey-list" : "mung-mig-list"}`,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not prepare the list.");
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setError(null);
@@ -87,7 +118,16 @@ export default function OldRecordsPage() {
         </span>
       );
     if (r.entry?.status === "reverted")
-      return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Sent back to {r.entry.by}</span>;
+      return r.entry.byUsername === admin.username && r.entry.id ? (
+        <Link
+          href={`/admin/report-property-discrepancy/resubmit/${r.entry.id}`}
+          className="rounded-md border border-amber-500 px-3 py-1.5 text-xs font-semibold text-amber-800"
+        >
+          Sent back to you - correct &amp; resubmit
+        </Link>
+      ) : (
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Sent back to {r.entry.by}</span>
+      );
     // Taken up but the details not submitted yet - anyone may continue.
     return (
       <Link
@@ -113,6 +153,13 @@ export default function OldRecordsPage() {
             it gets its MNN- number.
           </p>
         </div>
+
+        {(admin.role === "tax_surveyor" || admin.role === "mig_surveyor") && data && data.wards.length === 0 && (
+          <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            No old records in your wards - or no ward has been assigned to you yet (the Municipal Commissioner assigns them under Tax
+            Surveyor &amp; MIG Surveyor Wards).
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {(
@@ -183,7 +230,20 @@ export default function OldRecordsPage() {
           >
             <Search className="h-4 w-4" /> Search
           </button>
+          <button
+            onClick={openWardList}
+            disabled={!ward || preparing}
+            title={ward ? undefined : "Choose a ward first"}
+            className="inline-flex items-center gap-1.5 rounded-md border border-nnm-blue px-4 py-2 text-sm font-semibold text-nnm-blue disabled:opacity-50"
+          >
+            {preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Ward list (print / Excel)
+          </button>
         </div>
+        {!ward && (
+          <p className="-mt-2 text-xs text-slate-500">
+            Choose a ward to print or download its full list, in old holding number order, for the field.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -250,6 +310,7 @@ export default function OldRecordsPage() {
           </>
         )}
       </main>
+      {printList && <SurveyWardListPrint list={printList} onClose={() => setPrintList(null)} />}
     </div>
   );
 }

@@ -38,9 +38,22 @@ export const postFacePunch = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const postFaceEnrol = asyncHandler(async (req: Request, res: Response) => {
-  const b = photosSchema.extend({ consent: z.boolean() }).safeParse(req.body);
-  if (!b.success) throw ApiError.badRequest("Both photos and the consent tick are required.");
-  res.status(201).json(await enrolFace(req.attendanceUser!, b.data.challengeId, b.data.frontImage, b.data.turnImage, b.data.consent));
+  // New app: `images` (1-3 frames of one "look straight" step). An app page still open from before the update sends
+  // frontImage + turnImage - both are accepted as frames.
+  const b = z
+    .object({
+      challengeId: z.string().uuid(),
+      images: z.array(z.string().min(100)).min(1).max(3).optional(),
+      frontImage: z.string().min(100).optional(),
+      turnImage: z.string().min(100).optional(),
+      consent: z.boolean(),
+      differentFrom: z.object({ staffId: z.coerce.number().int().positive(), reason: z.string().trim().max(300).default("") }).optional(),
+    })
+    .safeParse(req.body);
+  if (!b.success) throw ApiError.badRequest("The photo and the consent tick are required.");
+  const images = b.data.images ?? [b.data.frontImage, b.data.turnImage].filter((x): x is string => Boolean(x));
+  if (images.length === 0) throw ApiError.badRequest("The photo is required.");
+  res.status(201).json(await enrolFace(req.attendanceUser!, b.data.challengeId, images, b.data.consent, b.data.differentFrom));
 });
 
 export const deleteFaceEnrolment = asyncHandler(async (req: Request, res: Response) => {

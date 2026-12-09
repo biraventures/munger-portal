@@ -18,7 +18,7 @@ import { CollectionIssueNoticeView } from "@/components/admin/collection-issue-n
 import { CiReceiving, CiStatusBadge } from "@/components/admin/ci-receiving";
 import { fetchCollectionIssueCounts, reopenCollectionIssue, resolveCollectionIssue } from "@/lib/collection-issue-api";
 
-const VIEWER_ROLES = ["tax_daroga", "commissioner", "city_manager", "deputy_commissioner"];
+const VIEWER_ROLES = ["tax_daroga", "commissioner", "city_manager", "deputy_commissioner", "agency_project_manager", "agency_team_leader"];
 
 type Tab = "open" | "notice_issued" | "resolved" | "receiving_missing" | "removal";
 const TABS: { value: Tab; label: string }[] = [

@@ -36,10 +36,12 @@ const fy = (y: number) => `${y}-${y + 1}`;
  */
 export async function assertNoticeYearNotPaid(
   property: Pick<PropertyRow, "holding_no" | "tax_paid_till_year" | "assessment_year">,
-  notice: Pick<DemandNoticeRow, "demand_no" | "assessment_year" | "part_payment" | "paid_through_year">,
+  notice: Pick<DemandNoticeRow, "demand_no" | "assessment_year" | "part_payment" | "paid_through_year"> & { snapshot?: unknown },
   strict: boolean,
 ): Promise<void> {
   if (notice.part_payment && notice.paid_through_year) return;
+  // A notice for the solid waste user charge alone (holding tax already paid) is not a mistake.
+  if ((notice.snapshot as { totals?: { solidWasteOnly?: boolean } } | null | undefined)?.totals?.solidWasteOnly) return;
   const noticeYear = parseYearStartOrNull(notice.assessment_year);
   if (noticeYear === null) return;
   const paidTill = await effectivePaidTillStart(property);

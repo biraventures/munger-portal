@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { ApiError } from "../utils/ApiError";
 import { num } from "../utils/num";
 import { calculateSolidWasteCharge } from "./charges.service";
-import { SOLID_WASTE_RATE } from "../constants/taxRates";
+import { solidWasteMonthlyRate } from "../constants/taxRates";
 import type { DemandNoticeRow } from "../repositories/demandNotice.repository";
 import type { PropertyRow } from "../types/property.types";
 
@@ -25,7 +25,7 @@ async function pendingRequestNote(holdingNo: string): Promise<string> {
 /** Same rule as property.service's isSolidWasteTypeMissing (kept here to avoid an import cycle). */
 function typeMissing(p: Pick<PropertyRow, "is_bwg" | "solid_waste_charge_type">): boolean {
   if (p.is_bwg) return false;
-  return SOLID_WASTE_RATE[String(p.solid_waste_charge_type || "").trim()] === undefined;
+  return solidWasteMonthlyRate(p.solid_waste_charge_type) === undefined;
 }
 
 /** Message (or null) when the solid waste user type is unknown. */
@@ -42,9 +42,18 @@ export function noticeMissingSolidWasteCharge(
   notice: Pick<DemandNoticeRow, "demand_no" | "part_payment" | "paid_through_year" | "snapshot">,
 ): string | null {
   if (notice.part_payment && notice.paid_through_year) return null; // part payment: holding tax only, by design
+  // The owner chose not to pay the user charge now: left out on purpose, it stays due.
+  if ((notice.snapshot as { totals?: { solidWasteNotIncluded?: unknown } } | null)?.totals?.solidWasteNotIncluded) return null;
   const printed = (notice.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge;
   if (printed === undefined || printed === null) return null; // very old notice - nothing recorded to compare
-  if (num(printed as string) > 0) return null;
+  if (num(printed as string) > 0) {
+    // Printed before the user charge rates changed (Dec 2026 - every unpaid year at the new rates): out of date.
+    const owed = calculateSolidWasteCharge(property);
+    if (owed > 0 && Math.abs(num(printed as string) - owed) >= 1) {
+      return `Demand notice ${notice.demand_no} carries a solid waste user charge of ₹${num(printed as string).toLocaleString("en-IN")}, but at the current rates it is ₹${owed.toLocaleString("en-IN")}. Generate a fresh demand notice and collect against that.`;
+    }
+    return null;
+  }
   if (calculateSolidWasteCharge(property) <= 0) return null; // nothing owed (paid, exempt, BWG or zero rate)
   return `Demand notice ${notice.demand_no} was generated without the solid waste user charge. Generate a fresh demand notice (it will include the user charge) and collect against that.`;
 }

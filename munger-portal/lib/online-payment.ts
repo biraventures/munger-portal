@@ -21,11 +21,13 @@ export async function initiateOnlinePayment(
   /** The payer's tick on the declaration shown before paying (the server refuses the payment without it). */
   acceptDeclaration = false,
   demandNos?: string[],
+  /** The owner pays without the solid waste user charge (optional; it stays due). */
+  withoutSolidWaste = false,
 ): Promise<InitiatePaymentResult> {
   const res = await fetch(`${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/pay/online/initiate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ amount, taxCollectorCode: taxCollectorCode || undefined, acceptDeclaration, demandNos }),
+    body: JSON.stringify({ amount, taxCollectorCode: taxCollectorCode || undefined, acceptDeclaration, demandNos, withoutSolidWaste }),
   });
 
   if (!res.ok) {

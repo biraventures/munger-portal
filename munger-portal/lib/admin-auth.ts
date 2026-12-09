@@ -4,13 +4,13 @@ const ADMIN_KEY = "nnm_admin_info";
 export type AdminRole =
   | "tax_daroga"
   | "tax_surveyor"
+  | "mig_surveyor"
   | "tax_collector"
   | "mutation_nodal_clerk"
   | "deputy_commissioner"
   | "commissioner"
   | "stall_prabhari"
   | "city_manager"
-  | "trade_license_nodal"
   | "assistant_town_planning_supervisor"
   | "assistant_architect"
   | "je_mechanical"
@@ -29,13 +29,13 @@ export type AdminRole =
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   tax_daroga: "Tax Daroga",
   tax_surveyor: "Tax Surveyor",
+  mig_surveyor: "MIG Surveyor",
   tax_collector: "Tax Collector",
   mutation_nodal_clerk: "Mutation Nodal Clerk",
   deputy_commissioner: "Deputy Municipal Commissioner",
   commissioner: "Municipal Commissioner",
-  stall_prabhari: "Stall Prabhari",
+  stall_prabhari: "Stall Prabhari (Trade Licence Nodal)",
   city_manager: "City Manager",
-  trade_license_nodal: "Trade License Nodal",
   assistant_town_planning_supervisor: "Assistant Town Planning Supervisor",
   assistant_architect: "Assistant Architect",
   je_mechanical: "JE - Mechanical",
@@ -56,10 +56,10 @@ export const ADMIN_ROLE_ORDER: AdminRole[] = [
   "stall_prabhari",
   "tax_daroga",
   "tax_surveyor",
+  "mig_surveyor",
   "tax_collector",
   "city_manager",
   "mutation_nodal_clerk",
-  "trade_license_nodal",
   "assistant_town_planning_supervisor",
   "assistant_architect",
   "je_mechanical",

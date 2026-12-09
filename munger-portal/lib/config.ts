@@ -79,9 +79,9 @@ export const services = [
     counter: "COUNTER 01F",
     title: "Building Plan Permit",
     description:
-      "Calculate the development fee, permit fee and labour cess, apply online for building plan approval with your documents and drawing - and track it.",
+      "Building plan approval is now provided through the departmental portal - please apply there. Applied here earlier? Track it on this portal.",
     icon: "building",
-    cta: "Apply Now",
+    cta: "Track earlier application",
     href: "/building-permit",
     live: true,
   },

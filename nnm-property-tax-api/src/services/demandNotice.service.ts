@@ -1,9 +1,17 @@
+import { pool } from "../config/db";
 import { propertyRepository } from "../repositories/property.repository";
 import { withEffectivePaidTill } from "./paidYearGuard.service";
 import { demandNoticeRepository } from "../repositories/demandNotice.repository";
 import { cancellationRequestRepository } from "../repositories/cancellationRequest.repository";
 import { calculateTax } from "./taxCalculation.service";
-import { annualSolidWasteCharge, calculateRebateOrLateFee, calculateSolidWasteCharge, solidWastePendingPeriod } from "./charges.service";
+import {
+  annualSolidWasteCharge,
+  calculateRebateOrLateFee,
+  calculateSolidWasteCharge,
+  OPTIONAL_USER_CHARGE_ABOVE,
+  solidWastePendingPeriod,
+  userChargeOptional,
+} from "./charges.service";
 import { summarizeArrears, computePartPaymentOptions, pendingArrearsPeriod, assertNoMissingTaxYears, type PartPaymentOption } from "./arrears.service";
 import { parseYearStartOrNull } from "../utils/assessmentYear";
 import { num } from "../utils/num";
@@ -87,6 +95,9 @@ export async function generateDemandNotice(
   partYears?: number,
   /** Formatted receipt no. of the part payment this notice follows - makes it the balance notice for the remaining years. */
   followsPartPaymentReceipt?: string,
+  /** The solid waste user charge is optional: when the owner does not pay it now, it is left out of this notice and
+   *  stays due (its paid-till year does not move), to be charged in full whenever the user charge is next paid. */
+  options?: { withoutSolidWaste?: boolean; keepReminderCount?: boolean },
 ): Promise<DemandNoticeResult> {
   const stored = await propertyRepository.findByHoldingNo(holdingNo);
   if (!stored) {
@@ -108,8 +119,15 @@ export async function generateDemandNotice(
   assertNoMissingTaxYears(property, stages);
 
   const calc = calculateTax(property, floors);
-  const solidWasteCharge = calculateSolidWasteCharge(property);
+  const owedSolidWaste = calculateSolidWasteCharge(property);
   const solidWastePeriod = solidWastePendingPeriod(property);
+  const leaveOutSolidWaste = !!options?.withoutSolidWaste && owedSolidWaste > 0;
+  if (leaveOutSolidWaste && !userChargeOptional(property)) {
+    throw ApiError.badRequest(
+      `The solid waste user charge of this holding is ₹${annualSolidWasteCharge(property).toLocaleString("en-IN")} a year - it can be left out only where it is above ₹${OPTIONAL_USER_CHARGE_ABOVE.toLocaleString("en-IN")} a year, so it must be paid with the holding tax.`,
+    );
+  }
+  const solidWasteCharge = leaveOutSolidWaste ? 0 : owedSolidWaste;
   const arrears = summarizeArrears(property, stages);
 
   let part: PartPaymentOption | null = null;
@@ -138,16 +156,19 @@ export async function generateDemandNotice(
   // taxpayer would be asked to pay twice.
   const paidTillNum = parseYearStartOrNull(property.tax_paid_till_year);
   const currentCyclePaid = currentYearStartNum !== null && paidTillNum !== null && paidTillNum >= currentYearStartNum;
-  if (!part && currentCyclePaid && arrears.totalPending + arrears.penalty <= 0) {
+  // Holding tax all paid but the solid waste user charge still due (the owner left it out earlier): a notice for the
+  // user charge alone.
+  const solidWasteOnly = !part && currentCyclePaid && arrears.totalPending + arrears.penalty <= 0 && solidWasteCharge > 0;
+  if (!part && !solidWasteOnly && currentCyclePaid && arrears.totalPending + arrears.penalty <= 0) {
     throw ApiError.badRequest(
       `No pending demand. All dues of Holding No ${holdingNo} are cleared till ${property.tax_paid_till_year}. A demand notice cannot be generated.`,
     );
   }
 
-  const currentTotal = part ? 0 : timing.net;
+  const currentTotal = part || solidWasteOnly ? 0 : timing.net;
   const yearWiseArrears = part ? part.taxAmount : arrears.totalPending;
   const arrearsPenalty = part ? part.penaltyAmount : arrears.penalty;
-  const totalFineAmount = part ? 0 : timing.lateFee; // current year's OWN late fee only — arrears' penalty is separate, see header note
+  const totalFineAmount = part || solidWasteOnly ? 0 : timing.lateFee; // current year's OWN late fee only — arrears' penalty is separate, see header note
   const otherCharges = part
     ? 0
     : solidWasteCharge +
@@ -185,7 +206,27 @@ export async function generateDemandNotice(
   // but this doesn't assume that; it picks up everything currently
   // outstanding, however that came about.
   const previousUnsettled = await demandNoticeRepository.findUnsettledForHolding(holdingNo);
-  const reminderNumber = !part && previousUnsettled.length > 0 ? Math.max(...previousUnsettled.map((n) => n.reminder_number)) + 1 : 0;
+  // keepReminderCount: the same demand re-issued (e.g. without the user charge, at the owner's choice online) - not a reminder.
+  // Reminders count only notices actually served (signed receiving copy uploaded): since the dues were last cleared, the
+  // next notice is one reminder after the latest-numbered notice that was served; notices never distributed do not
+  // count. So until a receiving copy is uploaded the next notice stays the 1st Reminder (Dec 2026: many earlier notices
+  // were never distributed).
+  const lastServedReminder =
+    part || previousUnsettled.length === 0
+      ? null
+      : (
+          await pool.query<{ n: number | null }>(
+            `SELECT max(d.reminder_number)::int AS n
+               FROM demand_notices d
+               JOIN demand_notice_receiving_copies rc ON rc.demand_no = d.demand_no
+              WHERE d.holding_no = $1 AND d.settled = FALSE AND d.cancelled = FALSE
+                AND d.notice_date > COALESCE((SELECT max(notice_date) FROM demand_notices WHERE holding_no = $1 AND settled = TRUE), '-infinity')`,
+            [holdingNo],
+          )
+        ).rows[0]?.n ?? null;
+  const lastReminder = Math.max(0, ...previousUnsettled.map((n) => n.reminder_number));
+  const reminderNumber =
+    part || previousUnsettled.length === 0 ? 0 : options?.keepReminderCount ? lastReminder : lastServedReminder === null ? 1 : lastServedReminder + 1;
   const previousUnsettledDemandNos = previousUnsettled.length > 0 ? previousUnsettled.map((n) => n.demand_no).join(", ") : null;
   const reminderLabel = reminderNumber > 0 ? `${ordinal(reminderNumber)} Reminder` : null;
   const previousUnsettledDemandNosFormatted = previousUnsettled.map((n) => formatDocNumber(n.demand_no, "Demand", n.notice_date));
@@ -197,13 +238,13 @@ export async function generateDemandNotice(
   const arrearsPeriod = part ? { fromYear: part.fromYear, toYear: part.toYear, years: part.years } : pendingArrearsPeriod(property, stages);
 
   const totals: DemandNoticeTotals = {
-    currentTaxBase: part ? "0.00" : netCurrentBeforeTiming.toFixed(2),
+    currentTaxBase: part || solidWasteOnly ? "0.00" : netCurrentBeforeTiming.toFixed(2),
     // Plinth-area/rain-water rebate - already subtracted into
     // currentTaxBase above; surfaced separately too so the print
     // template can show it as its own line (see migration 089).
-    currentTaxAreaRebate: part ? "0.00" : calc.rebate,
-    currentTaxAreaRebateReason: part ? "" : calc.rebateReason,
-    currentTaxRebate: part ? "0.00" : timing.rebate.toFixed(2),
+    currentTaxAreaRebate: part || solidWasteOnly ? "0.00" : calc.rebate,
+    currentTaxAreaRebateReason: part || solidWasteOnly ? "" : calc.rebateReason,
+    currentTaxRebate: part || solidWasteOnly ? "0.00" : timing.rebate.toFixed(2),
     penalty: arrearsPenalty.toFixed(2),
     outstandingDemand: yearWiseArrears.toFixed(2),
     yearWiseArrears: yearWiseArrears.toFixed(2),
@@ -215,8 +256,12 @@ export async function generateDemandNotice(
     // The period of arrears being cleared and the current year (and whether it is cleared by THIS notice).
     ...(arrearsPeriod ? { arrearsPeriod } : {}),
     // The user charge is printed ONCE, as the total for the whole unpaid period (annual x years), with that period shown.
-    ...(!part && solidWastePeriod ? { solidWaste: { annual: annualSolidWasteCharge(property).toFixed(2), ...solidWastePeriod } } : {}),
-    ...(property.assessment_year ? { currentYear: { year: property.assessment_year, included: !part } } : {}),
+    ...(!part && solidWastePeriod && !leaveOutSolidWaste ? { solidWaste: { annual: annualSolidWasteCharge(property).toFixed(2), ...solidWastePeriod } } : {}),
+    ...(!part && leaveOutSolidWaste && solidWastePeriod
+      ? { solidWasteNotIncluded: { amount: owedSolidWaste.toFixed(2), annual: annualSolidWasteCharge(property).toFixed(2), ...solidWastePeriod } }
+      : {}),
+    ...(property.assessment_year ? { currentYear: { year: property.assessment_year, included: !part && !solidWasteOnly } } : {}),
+    ...(solidWasteOnly ? { solidWasteOnly: true } : {}),
     ...(followsPartPaymentReceipt ? { balanceAfterPartPaymentReceipt: followsPartPaymentReceipt } : {}),
   };
 
@@ -228,8 +273,8 @@ export async function generateDemandNotice(
     startOf(arrearsPeriod?.fromYear),
     startOf(arrearsPeriod?.toYear),
     !part && currentYearStartNum !== null && !currentCyclePaid ? currentYearStartNum : null,
-    !part ? startOf(solidWastePeriod?.fromYear) : null,
-    !part ? startOf(solidWastePeriod?.toYear) : null,
+    !part && !leaveOutSolidWaste ? startOf(solidWastePeriod?.fromYear) : null,
+    !part && !leaveOutSolidWaste ? startOf(solidWastePeriod?.toYear) : null,
   ].filter((y): y is number => y !== null);
   const fyLabel = (y: number) => `${y}-${y + 1}`;
   const demandFromYear = periodStarts.length ? fyLabel(Math.min(...periodStarts)) : property.assessment_year;
@@ -252,8 +297,8 @@ export async function generateDemandNotice(
     reminderNumber,
     previousUnsettledDemandNos,
     floorBreakdown,
-    areaRebate: part ? 0 : num(calc.rebate),
-    areaRebateReason: part ? "" : calc.rebateReason,
+    areaRebate: part || solidWasteOnly ? 0 : num(calc.rebate),
+    areaRebateReason: part || solidWasteOnly ? "" : calc.rebateReason,
     partPayment: !!part,
     paidThroughYear: part ? part.toYear : null,
     // Frozen full renderable payload (migration 092) - the exact same
@@ -485,6 +530,10 @@ export interface UnsettledDemandNotice {
   totalAmountDemanded: string;
   partPayment: boolean;
   paidThroughYear: string | null;
+  /** The solid waste user charge included in this notice (0 when none / left out). */
+  solidWasteCharge: string;
+  /** Whether the user charge may be left out (only where it is above ₹1,000 a year). */
+  userChargeOptional: boolean;
 }
 
 /** For the payment counter's demand-notice picker — every notice for this holding not yet paid against. */
@@ -498,5 +547,21 @@ export async function listUnsettledDemandNotices(holdingNo: string): Promise<Uns
     totalAmountDemanded: r.total_amount_demanded,
     partPayment: r.part_payment,
     paidThroughYear: r.paid_through_year,
+    solidWasteCharge: String((r.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge ?? "0"),
+    userChargeOptional:
+      Number((r.snapshot?.totals as { solidWaste?: { annual?: string } } | undefined)?.solidWaste?.annual ?? 0) > OPTIONAL_USER_CHARGE_ABOVE,
   }));
+}
+
+/**
+ * Paying the solid waste user charge is optional where it is above ₹1,000 a year: the same demand re-issued without it (not counted as a reminder),
+ * for the owner to pay now. The user charge stays due - its paid-till year does not move - until it is paid.
+ */
+export async function reissueWithoutUserCharge(holdingNo: string, demandNo: string, by: string): Promise<DemandNoticeResult> {
+  const notice = await demandNoticeRepository.findByDemandNo(demandNo);
+  if (!notice || notice.holding_no !== holdingNo) throw ApiError.notFound(`Demand notice ${demandNo} not found for this holding.`);
+  if (notice.settled || notice.cancelled || notice.superseded) throw ApiError.badRequest(`Demand notice ${demandNo} is no longer open.`);
+  const printedSw = Number((notice.snapshot?.property as Record<string, unknown> | undefined)?.solid_waste_charge ?? 0);
+  if (!(printedSw > 0) || notice.part_payment) throw ApiError.badRequest(`Demand notice ${demandNo} does not include the solid waste user charge.`);
+  return generateDemandNotice(holdingNo, by, undefined, undefined, { withoutSolidWaste: true, keepReminderCount: true });
 }

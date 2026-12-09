@@ -6,7 +6,7 @@ import { OperatorHeader } from "@/components/operator-header";
 import { MobileHoldingLookup } from "@/components/mobile-holding-lookup";
 import { OperatorPropertySearch } from "@/components/operator/operator-property-search";
 import { PropertyEditorForm } from "@/components/operator/property-editor-form";
-import { exemptionFromProperty } from "@/lib/tax-exemption-api";
+import { mapToFormState } from "@/lib/property-form-state";
 import { PaymentForm } from "@/components/operator/payment-form";
 import { CollectPaymentWarningDialog } from "@/components/collect-payment-warning-dialog";
 import { ReceiptView } from "@/components/operator/receipt-view";
@@ -17,7 +17,6 @@ import { EntryModeLauncher } from "@/components/operator/entry-mode-launcher";
 import { PartiallyKnownForm } from "@/components/operator/partially-known-form";
 import {
   makeBlankFloor,
-  type FloorFormState,
 } from "@/components/operator/floor-row";
 import { useOperatorGuard } from "@/lib/use-operator-guard";
 import {
@@ -42,66 +41,6 @@ type Mode =
       data: ReturnType<typeof mapToFormState>;
     };
 
-function mapToFormState(
-  property: Record<string, unknown>,
-  floors: Record<string, unknown>[],
-) {
-  const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
-  return {
-    master: {
-      ownerName: str(property.owner_name),
-      relationType: str(property.relation_type),
-      relationName: str(property.relation_name),
-      mobileNo: str(property.mobile_no),
-      areaSqft: str(property.area_sqft),
-      address: str(property.address),
-      ward: str(property.ward),
-      zone: str(property.zone),
-      pincode: str(property.pincode),
-      assessmentYear: str(property.assessment_year),
-      roadType: (property.road_type as "PMR" | "MR" | "OR") ?? "PMR",
-      vacantAreaSqft: str(property.vacant_area_sqft),
-      rainWaterHarvesting: Boolean(property.rain_water_harvesting),
-      solidWasteChargeType: str(property.solid_waste_charge_type),
-      solidWastePaidTillYear: str(property.solid_waste_paid_till_year || ""),
-      isBwg: Boolean(property.is_bwg),
-      isSlum: Boolean(property.is_slum),
-      holdingCreationYear: str(property.holding_creation_year),
-      taxPaidTillYear: str(property.tax_paid_till_year),
-      miscCost: str(property.misc_cost),
-      miscCostReason: str(property.misc_cost_reason),
-      miscRebate: str(property.misc_rebate),
-      miscRebateReason: str(property.misc_rebate_reason),
-      oldHoldingNo: str(property.old_holding_no),
-      oldPid: str(property.old_pid),
-      khesraNo: str(property.khesra_no),
-      surveySheetNo: str(property.survey_sheet_no),
-      khataNo: str(property.khata_no),
-      aadhaarNumber: str(property.aadhaar_number),
-      presentHoldingName: str(property.present_holding_name),
-      presentCategory: str(property.present_category),
-      changeBasis: "",
-      changeReference: "",
-    },
-    floors: floors.map(
-      (f, i): FloorFormState => ({
-        key: `existing-${i}`,
-        floorLabel: str(f.floor_label),
-        buildupSqft: str(f.buildup_sqft),
-        constType: (f.const_type as FloorFormState["constType"]) ?? "RCC",
-        usageType: str(f.usage_type),
-        occupancy: (f.occupancy as FloorFormState["occupancy"]) ?? "self",
-        yearBuilt: str(f.year_built),
-        closingYear: str(f.closing_year),
-      }),
-    ),
-    existingArrears: {
-      totalPending: str(property.pendingArrearsTotal),
-      penalty: str(property.autoPenalty),
-    },
-    exemption: exemptionFromProperty(property),
-  };
-}
 
 export default function OperatorPropertyTaxPage() {
   const operator = useOperatorGuard();
@@ -115,6 +54,8 @@ export default function OperatorPropertyTaxPage() {
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [notice, setNotice] = useState<DemandNoticeData | null>(null);
   const [generatingNotice, setGeneratingNotice] = useState(false);
+  // The solid waste user charge is optional (left out of the notice when unticked; it stays due).
+  const [includeSolidWaste, setIncludeSolidWaste] = useState(true);
   const [noticeError, setNoticeError] = useState<string | null>(null);
   const [justCreated, setJustCreated] = useState<string | null>(null);
   const [dispute, setDispute] = useState<{ remarks: string } | null>(null);
@@ -138,11 +79,18 @@ export default function OperatorPropertyTaxPage() {
     setResurvey(null);
   }
 
+  // The user charge may be left out only where it is above ₹1,000 a year; smaller charges stay compulsory.
+  const userChargeOptional =
+    mode.kind === "edit" &&
+    !mode.data.master.isBwg &&
+    (formOptions?.solidWasteRates?.[mode.data.master.solidWasteChargeType.trim()] ?? 0) * 12 > 1000;
+
   async function handleGenerateNotice(holdingNo: string, partYears?: number) {
+    const withoutSolidWaste = userChargeOptional && !includeSolidWaste;
     setGeneratingNotice(true);
     setNoticeError(null);
     try {
-      const result = await generateDemandNotice(holdingNo, partYears);
+      const result = await generateDemandNotice(holdingNo, partYears, withoutSolidWaste);
       setNotice(result);
     } catch (err) {
       setNoticeError(
@@ -395,6 +343,24 @@ export default function OperatorPropertyTaxPage() {
                       ) : null}
                     </div>
                   </div>
+                )}
+
+                {!blocked && userChargeOptional && (
+                  <label className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4"
+                      checked={includeSolidWaste}
+                      onChange={(e) => setIncludeSolidWaste(e.target.checked)}
+                    />
+                    <span>
+                      <b>Include the solid waste user charge</b> in the demand notice (optional - it is above ₹1,000 a year)
+                      <span className="block text-xs text-slate-500">
+                        If the owner does not pay it now, untick this: the user charge is left out and stays due as arrears - all unpaid
+                        years are charged the next time the user charge is paid.
+                      </span>
+                    </span>
+                  </label>
                 )}
 
                 <div className="flex flex-wrap gap-3">

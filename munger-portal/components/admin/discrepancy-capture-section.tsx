@@ -4,6 +4,7 @@ import { PhotoSourceButtons, PickedFilePreview } from "@/components/admin/photo-
 import { useState } from "react";
 import { Camera, CheckCircle2, CreditCard, FileText, Loader2, MapPin, MapPinOff, UserRound } from "lucide-react";
 import type { DiscrepancyPhotoNeeds } from "@/lib/discrepancy-photo-rules";
+import type { AdminPropertyFormState } from "@/components/admin/property-details-form";
 import { getCurrentGpsPosition } from "@/lib/geolocation";
 import { prepareDocumentFile, shrinkPhotoFile } from "@/lib/upload-limits";
 
@@ -90,16 +91,26 @@ export function DiscrepancyCaptureSection({
   hideAadhaar,
   needs,
   onFile,
+  oldHolding,
 }: {
   state: CaptureState;
   onChange: (next: CaptureState) => void;
+  /** Old (MUNG-MIG-) holding survey: a "refused to give" tick under the Aadhaar card and the old receipt, and the
+   *  year tax was paid till as on the receipt. The ticks and the year live on the property form. */
+  oldHolding?: {
+    form: AdminPropertyFormState;
+    onFormChange: (next: AdminPropertyFormState) => void;
+  };
   /** Owner died or refused Aadhaar: no Aadhaar card photo is taken. */
   hideAadhaar?: boolean;
   /** Which photos the changes make required (lib/discrepancy-photo-rules). */
   needs?: DiscrepancyPhotoNeeds;
   /** Photos already on the request (a resubmission keeps them unless retaken). */
-  onFile?: { site: boolean; aadhaar: boolean; owner: boolean };
+  onFile?: { site: boolean; aadhaar: boolean; owner: boolean; receipt?: boolean };
 }) {
+  const of = oldHolding?.form;
+  const setOf = (patch: Partial<AdminPropertyFormState>) => of && oldHolding.onFormChange({ ...of, ...patch });
+  const hasReceipt = !!state.previousReceiptFile || !!onFile?.receipt;
   const siteNeeded = !!needs?.site.length;
   const nameChanged = !!needs?.nameChanged;
   const [capturingGps, setCapturingGps] = useState(false);
@@ -123,15 +134,28 @@ export function DiscrepancyCaptureSection({
   return (
     <div className="rounded-xl border-2 border-nnm-blue bg-white p-6">
       <h2 className="mb-1 text-base font-semibold text-slate-900">Photos &amp; Location</h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Photo of the site is required when the area, floor area or solid waste user type changes (not for road type or usage type); photos
-        of the owner&apos;s Aadhaar card and of the holding owner are required when the owner&apos;s name changes. Otherwise photos are
-        optional.
-      </p>
+      {of ? (
+        <p className="mb-4 text-sm text-slate-500">
+          Attach the owner&apos;s Aadhaar card and the old tax receipt - or tick that the owner refused to give them. With the receipt,
+          choose &quot;Tax paid till&quot; above as on it; without it, that year stays as it is. Photo of the site is required when the
+          area, floor area or solid waste user type changes; the holding owner&apos;s photo when the owner&apos;s name changes.
+        </p>
+      ) : (
+        <p className="mb-4 text-sm text-slate-500">
+          Photo of the site is required when the area, floor area or solid waste user type changes (not for road type or usage type); photos
+          of the owner&apos;s Aadhaar card and of the holding owner are required when the owner&apos;s name changes. Otherwise photos are
+          optional.
+        </p>
+      )}
       {(siteNeeded || nameChanged) && (
         <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           {siteNeeded && <>The {needs!.site.join(", ")} changes - a photo of the site is required. </>}
-          {nameChanged && <>The owner&apos;s name changes - photos of the Aadhaar card and of the holding owner are required.</>}
+          {nameChanged &&
+            (of ? (
+              <>The owner&apos;s name changes - a photo of the holding owner is required.</>
+            ) : (
+              <>The owner&apos;s name changes - photos of the Aadhaar card and of the holding owner are required.</>
+            ))}
         </p>
       )}
 
@@ -177,23 +201,70 @@ export function DiscrepancyCaptureSection({
           file={state.photoFile}
           onChange={(f) => onChange({ ...state, photoFile: f })}
         />
-        <PhotoSlot
-          label="Previous Year's Tax Receipt"
-          icon={<FileText className="h-5 w-5" />}
-          document
-          file={state.previousReceiptFile}
-          onChange={(f) => onChange({ ...state, previousReceiptFile: f })}
-        />
-        {!hideAadhaar && (
-          <PhotoSlot
-            label={onFile?.aadhaar && !state.aadhaarFile ? "Owner's Aadhaar Card (on file)" : "Owner's Aadhaar Card"}
-            icon={<CreditCard className="h-5 w-5" />}
-            required={nameChanged}
-            document
-            file={state.aadhaarFile}
-            onChange={(f) => onChange({ ...state, aadhaarFile: f })}
-          />
-        )}
+        <div>
+          {!of?.receiptRefused && (
+            <PhotoSlot
+              label={
+                onFile?.receipt && !state.previousReceiptFile ? "Previous Year's Tax Receipt (on file)" : "Previous Year's Tax Receipt"
+              }
+              icon={<FileText className="h-5 w-5" />}
+              required={!!of}
+              document
+              file={state.previousReceiptFile}
+              onChange={(f) => onChange({ ...state, previousReceiptFile: f })}
+            />
+          )}
+          {of && (
+            <>
+              <label className="mt-2 flex items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4"
+                  checked={of.receiptRefused}
+                  onChange={(e) => {
+                    setOf({ receiptRefused: e.target.checked });
+                    if (e.target.checked) onChange({ ...state, previousReceiptFile: null });
+                  }}
+                />
+                <span>
+                  Owner refused to give the old receipt
+                  {of.receiptRefused && <span className="block text-xs text-slate-500">The year tax was paid till stays as it is.</span>}
+                </span>
+              </label>
+              {!of.receiptRefused && hasReceipt && (
+                <p className="mt-2 text-xs font-semibold text-amber-800">
+                  Choose &quot;Tax paid till&quot; above, as shown on this receipt.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        <div>
+          {!hideAadhaar && (
+            <PhotoSlot
+              label={onFile?.aadhaar && !state.aadhaarFile ? "Owner's Aadhaar Card (on file)" : "Owner's Aadhaar Card"}
+              icon={<CreditCard className="h-5 w-5" />}
+              required={of ? !of.ownerDeceased : nameChanged}
+              document
+              file={state.aadhaarFile}
+              onChange={(f) => onChange({ ...state, aadhaarFile: f })}
+            />
+          )}
+          {of && !of.ownerDeceased && (
+            <label className="mt-2 flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4"
+                checked={of.aadhaarRefused}
+                onChange={(e) => {
+                  setOf({ aadhaarRefused: e.target.checked });
+                  if (e.target.checked) onChange({ ...state, aadhaarFile: null });
+                }}
+              />
+              <span>Owner refused to give the Aadhaar card</span>
+            </label>
+          )}
+        </div>
         <PhotoSlot
           label={onFile?.owner && !state.ownerFile ? "Holding Owner's Photo (on file)" : "Holding Owner's Photo"}
           icon={<UserRound className="h-5 w-5" />}

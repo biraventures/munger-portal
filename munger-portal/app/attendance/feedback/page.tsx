@@ -18,7 +18,7 @@ const inputClass =
   "rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-nnm-blue focus:ring-offset-1";
 
 export default function AttendanceFeedbackPage() {
-  const user = useAttendanceGuard(["sanitation_officer", "sanitation_prabhari", "attendance_admin"]);
+  const user = useAttendanceGuard(["apswmo", "sanitation_prabhari", "attendance_admin"]);
   const [wards, setWards] = useState<AttendanceWard[]>([]);
   const [wardId, setWardId] = useState<string>("");
   const [workers, setWorkers] = useState<WardWorkerToday[]>([]);

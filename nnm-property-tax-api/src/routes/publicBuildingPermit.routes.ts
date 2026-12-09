@@ -1,6 +1,8 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import type { NextFunction, Request, Response } from "express";
 import * as c from "../controllers/buildingPermit.controller";
+import { env } from "../config/env";
 
 /** Public building plan permit window - no login. Rate-limited so applications cannot be stepped through. */
 export const publicBuildingPermitRouter = Router();
@@ -18,14 +20,26 @@ const lookupLimit = rateLimit({
   message: { error: "Too many attempts. Please wait 15 minutes." },
 });
 
+/**
+ * The module is offline - building plan permits are now provided through the departmental portal. New applications
+ * (and finishing an unsubmitted draft) are refused; earlier applicants can still check status, pay and download the
+ * permit. Set BUILDING_PERMIT_ONLINE=true to reopen.
+ */
+function newApplicationsClosed(_req: Request, res: Response, next: NextFunction) {
+  if (env.BUILDING_PERMIT_ONLINE) return next();
+  res.status(410).json({
+    error: "Building plan permits are no longer applied for on this portal - please apply on the departmental portal.",
+  });
+}
+
 publicBuildingPermitRouter.get("/fee-rates", c.getFeeRates);
 publicBuildingPermitRouter.post("/calculate", c.postCalculate);
-publicBuildingPermitRouter.post("/applications", createLimit, c.postCreate);
-publicBuildingPermitRouter.put("/applications/:id", uploadLimit, c.putDetails);
-publicBuildingPermitRouter.post("/applications/:id/documents", uploadLimit, c.postDocument);
+publicBuildingPermitRouter.post("/applications", createLimit, newApplicationsClosed, c.postCreate);
+publicBuildingPermitRouter.put("/applications/:id", uploadLimit, newApplicationsClosed, c.putDetails);
+publicBuildingPermitRouter.post("/applications/:id/documents", uploadLimit, newApplicationsClosed, c.postDocument);
 publicBuildingPermitRouter.get("/applications/:id/documents", uploadLimit, c.getDocuments);
-publicBuildingPermitRouter.delete("/applications/:id/documents/:docId", uploadLimit, c.deleteDocument);
-publicBuildingPermitRouter.post("/applications/:id/submit", uploadLimit, c.postSubmit);
+publicBuildingPermitRouter.delete("/applications/:id/documents/:docId", uploadLimit, newApplicationsClosed, c.deleteDocument);
+publicBuildingPermitRouter.post("/applications/:id/submit", uploadLimit, newApplicationsClosed, c.postSubmit);
 publicBuildingPermitRouter.post("/status", lookupLimit, c.postStatus);
 publicBuildingPermitRouter.post("/permit-letter", lookupLimit, c.postPermitLetter);
 publicBuildingPermitRouter.post("/permit-file", lookupLimit, c.postPermitFile);

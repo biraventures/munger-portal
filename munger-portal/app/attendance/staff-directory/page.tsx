@@ -140,7 +140,7 @@ export default function StaffDirectoryPage() {
   // manage-staff / manage-drivers / manage-assistants rosters - this
   // page is a combined read+edit view over the same data, not a new
   // permission.
-  const user = useAttendanceGuard(["attendance_admin", "sanitation_officer"]);
+  const user = useAttendanceGuard(["attendance_admin", "apswmo"]);
   const isAdmin = user?.role === "attendance_admin";
   const { lang } = useAttendanceLang();
   const s = STRINGS[lang];

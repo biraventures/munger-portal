@@ -12,12 +12,35 @@ import { MAX_PDF_BYTES, MAX_PHOTO_BYTES, uploadLimitMessage } from "../utils/upl
 /** Who may do what in the two enforcement modules (all through the attendance login). */
 export const ENCROACHMENT_OFFICER: AttendanceRole[] = ["city_manager"];
 export const ENCROACHMENT_STAFF: AttendanceRole[] = ["encroachment_staff"];
-export const ENCROACHMENT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner"];
+/** View only (all cases, no actions). */
+export const ENCROACHMENT_VIEWERS: AttendanceRole[] = [
+  "municipal_commissioner",
+  "deputy_municipal_commissioner",
+  "attendance_admin",
+  // The Nodal sees every case and prints the notices (enforcementNotice.service).
+  "enforcement_nodal",
+  // The APSWMO sees what the City Manager sees (the City Manager keeps the encroachment actions).
+  "apswmo",
+];
 export const MOBILE_COURT_OFFICER: AttendanceRole[] = ["apswmo"];
 export const MOBILE_COURT_STAFF: AttendanceRole[] = ["mobile_court_staff"];
-export const MOBILE_COURT_VIEWERS: AttendanceRole[] = ["municipal_commissioner", "deputy_municipal_commissioner", "city_manager"];
+export const MOBILE_COURT_VIEWERS: AttendanceRole[] = [
+  "municipal_commissioner",
+  "deputy_municipal_commissioner",
+  "city_manager",
+  "attendance_admin",
+  "enforcement_nodal",
+];
 
 export type EnforcementModule = "encroachment" | "mobile_court";
+
+/** The ward number of a case (wards are typed freely: "5", "Ward 5", "05" all give "5"). */
+export const WARD_NO = (alias: string) => `NULLIF(ltrim(substring(${alias}.ward from '[0-9]+'), '0'), '')`;
+/** "Ward 5" / "05" -> "5" (null if no number). */
+export function wardNo(v: unknown): string | null {
+  const m = String(v ?? "").match(/[0-9]+/);
+  return m ? String(Number(m[0])) : null;
+}
 
 export const ALL_MODULE_ROLES: Record<EnforcementModule, AttendanceRole[]> = {
   encroachment: [...ENCROACHMENT_OFFICER, ...ENCROACHMENT_STAFF, ...ENCROACHMENT_VIEWERS],
@@ -68,6 +91,13 @@ export function checkGps(lat: unknown, lng: unknown): { lat: number; lng: number
   return { lat: la, lng: ln };
 }
 
+/** A GPS location that may be left out (null when not captured); one that is given must be a real location. */
+export function optionalGps(lat: unknown, lng: unknown): { lat: number; lng: number } | null {
+  const blank = (v: unknown) => v === null || v === undefined || v === "";
+  if (blank(lat) && blank(lng)) return null;
+  return checkGps(lat, lng);
+}
+
 // ------------------------------------------------------------------------- media
 
 const MEDIA_TYPES: Record<string, { kind: "photo" | "video" | "document"; ext: string; maxBytes: number }> = {
@@ -81,7 +111,7 @@ const MEDIA_TYPES: Record<string, { kind: "photo" | "video" | "document"; ext: s
 
 const PURPOSES = new Set([
   "encroachment_photo", "notice_photo", "miking_video", "signed_notice", "removal_photo", "measurement_report",
-  "violation_evidence", "followup_evidence",
+  "violation_evidence", "followup_evidence", "notice_receipt",
 ]);
 
 export interface MediaRow {

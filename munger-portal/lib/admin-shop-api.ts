@@ -762,11 +762,13 @@ export interface ShopAgreementDocumentRequestSummary {
   uploaded_by: string;
   uploaded_at: string;
   status: "pending" | "approved" | "rejected";
-  current_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner";
+  current_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | "commissioner";
   decided_at: string | null;
   rejected_by: string | null;
   rejected_role: string | null;
   rejection_reason: string | null;
+  agreement_number?: string | null;
+  agreement_date?: string | null;
 }
 
 /** Every pending agreement-document request currently sitting at the calling admin's own stage - empty for any role outside the 3-stage chain. */
@@ -853,6 +855,29 @@ export interface ShopAgreementHistoryEntry {
   created_date: string;
   last_modified_by: string | null;
   last_modified_date: string | null;
+  // The rest of the agreement record (all shown in the shop-wise report).
+  agreement_holder_name?: string | null;
+  demand_register_holder_name?: string | null;
+  holder_relation_type?: string | null;
+  holder_relation_name?: string | null;
+  id_proof_number?: string | null;
+  agreement_rent?: string | null;
+  demand_register_rent?: string | null;
+  rent_pre_2019?: string | null;
+  rent_2019_20?: string | null;
+  rent_2020_21_onwards?: string | null;
+  misc_cost?: string | null;
+  misc_cost_reason?: string | null;
+  misc_rebate?: string | null;
+  misc_rebate_reason?: string | null;
+  joint_holder_name?: string | null;
+  joint_holder_relation?: string | null;
+  joint_holder_id_proof_number?: string | null;
+  notes?: string | null;
+  data_status?: string | null;
+  present_occupant_name?: string | null;
+  present_occupant_aadhaar?: string | null;
+  present_occupant_years_approx?: string | null;
 }
 
 export interface ShopFlag {
@@ -875,6 +900,71 @@ export interface ShopReport {
   agreements: ShopAgreementHistoryEntry[];
   editRequests: ShopEditRequestSummary[];
   flags: ShopFlag[];
+  /** Rent due now (active agreement), recalculated on every load. */
+  pendingRent?: {
+    pendingMonths: { month: string; baseRent: string; penalty: string; total: string }[];
+    totalBase: string;
+    totalPenalty: string;
+    totalPending: string;
+    note: string;
+  } | null;
+  demands?: {
+    demandNo: string;
+    formattedDemandNo: string;
+    demandDate: string;
+    periodStartMonth: string;
+    periodEndMonth: string;
+    totalAmountDemanded: string;
+    settled: boolean;
+    cancelled: boolean;
+    superseded: boolean;
+  }[];
+  payments?: { receiptNo: string; formattedReceiptNo: string; date: string; amountReceived: string; paymentMode: string; cancelled: boolean }[];
+  escalationPeriods?: {
+    id: number;
+    period_start_date: string;
+    period_end_date: string | null;
+    base_rent: string;
+    escalation_percent: string | null;
+    escalation_interval_years: number | null;
+    source_note: string;
+  }[];
+  inspections?: { id: number; irregularities: string[] | null; comments: string | null; inspected_by: string; inspected_role: string; inspected_at: string }[];
+  violations?: {
+    id: number;
+    violation_category: string;
+    description: string | null;
+    issued_by: string;
+    issued_date: string;
+    status: string;
+    resolved_notes: string | null;
+    resolved_at: string | null;
+  }[];
+  /** Rent notice service by the Stall Prabhari (shop rent notices). */
+  noticeServices?: {
+    id: number;
+    demand_no: string;
+    outcome: "served" | "refused" | "disputed" | "shop_closed" | "other_person";
+    other_person_name: string | null;
+    notes: string | null;
+    served_on: string;
+    recorded_by_name: string;
+    followup_notice_no: string | null;
+    followup_received: boolean;
+  }[];
+  agreementRequests?: {
+    id: number;
+    requested_by: string;
+    requested_at: string;
+    status: string;
+    change_reason: string | null;
+    current_stage: string | null;
+    reviewed_by: string | null;
+    reviewed_role: string | null;
+    reviewed_at: string | null;
+    review_notes: string | null;
+    revert_comment: string | null;
+  }[];
 }
 
 export async function fetchShopReport(shopNo: string): Promise<ShopReport> {
@@ -920,4 +1010,122 @@ export async function resolveShopFlag(id: number, resolutionNotes: string): Prom
   }
   const data: { flag: ShopFlag } = await res.json();
   return data.flag;
+}
+
+// ---------------------------------------------------------------------------
+// A shop's agreement document (the signed PDF), seen from an admin login.
+// ---------------------------------------------------------------------------
+
+export interface AdminShopAgreementDocumentMeta {
+  file_name: string;
+  uploaded_by: string;
+  uploaded_at: string;
+}
+
+export interface AdminShopAgreementPendingRequest {
+  file_name: string;
+  status: string;
+  current_stage: AdminRole;
+  agreement_number?: string | null;
+  agreement_date?: string | null;
+  uploaded_by?: string;
+  uploaded_at?: string;
+}
+
+export async function fetchAdminShopAgreementDocument(
+  shopNo: string,
+): Promise<{ document: AdminShopAgreementDocumentMeta | null; pending: AdminShopAgreementPendingRequest | null }> {
+  const sn = encodeURIComponent(shopNo);
+  const [a, b] = await Promise.all([
+    fetch(`${API_BASE_URL}/shops/${sn}/agreement-document`, { headers: authHeaders() }),
+    fetch(`${API_BASE_URL}/shops/${sn}/agreement-document/pending-request`, { headers: authHeaders() }),
+  ]);
+  if (!a.ok) throw new Error("Could not check the agreement document.");
+  const doc: { document: AdminShopAgreementDocumentMeta | null } = await a.json();
+  const pend: { request: AdminShopAgreementPendingRequest | null } = b.ok ? await b.json() : { request: null };
+  return { document: doc.document, pending: pend.request };
+}
+
+/** The approved agreement PDF (`pending`: the one still in review), as an object URL. */
+export async function fetchAdminShopAgreementBlobUrl(shopNo: string, pending = false): Promise<string> {
+  const path = pending ? "agreement-document/pending-request/file" : "agreement-document/file";
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/${path}`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the agreement document.");
+  return URL.createObjectURL(await res.blob());
+}
+
+/** One row of the agreement document register: the approved copy and/or an upload still in review. */
+export interface ShopAgreementDocumentRegisterRow {
+  shop_no: string;
+  market_name: string | null;
+  approved_id?: number | null;
+  approved_file_name: string | null;
+  approved_file_size: number | null;
+  approved_uploaded_by: string | null;
+  approved_uploaded_at: string | null;
+  approved_agreement_number?: string | null;
+  approved_agreement_date?: string | null;
+  approved_by?: string | null;
+  agreement_count?: number;
+  pending_file_name: string | null;
+  pending_file_size: number | null;
+  pending_uploaded_by: string | null;
+  pending_uploaded_at: string | null;
+  pending_stage: "stall_prabhari" | "city_manager" | "deputy_commissioner" | "commissioner" | null;
+  pending_agreement_number?: string | null;
+  pending_agreement_date?: string | null;
+}
+
+/** One saved (approved, permanent) agreement of a shop. */
+export interface ShopAgreementDoc {
+  id: number;
+  shop_no: string;
+  file_name: string;
+  file_size: number;
+  uploaded_by: string;
+  uploaded_at: string;
+  agreement_number: string | null;
+  agreement_date: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+}
+
+/** Every agreement saved for the shop (latest first). */
+export async function fetchShopAgreementDocs(shopNo: string): Promise<ShopAgreementDoc[]> {
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-documents`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the shop's agreements.");
+  return ((await res.json()) as { documents: ShopAgreementDoc[] }).documents;
+}
+
+/** One saved agreement's PDF as an object URL. */
+export async function fetchShopAgreementDocUrl(shopNo: string, id: number): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-documents/${id}/file`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the agreement.");
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Stall Prabhari: uploads an agreement (PDF) with its number and date - for the Municipal Commissioner's approval. */
+export async function uploadShopAgreementDocAdmin(shopNo: string, file: File, agreementNumber: string, agreementDate: string): Promise<void> {
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(new Error("Could not read the file."));
+    r.readAsDataURL(file);
+  });
+  const res = await fetch(`${API_BASE_URL}/shops/${encodeURIComponent(shopNo)}/agreement-document`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ fileName: file.name, fileDataBase64: base64, agreementNumber, agreementDate }),
+  });
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({}));
+    throw new Error((b as { error?: string }).error || "Could not upload the agreement.");
+  }
+}
+
+export async function fetchShopAgreementDocumentRegister(q?: string): Promise<ShopAgreementDocumentRegisterRow[]> {
+  const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  const res = await fetch(`${API_BASE_URL}/admin/shop-agreement-documents${qs}`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the agreement documents.");
+  return ((await res.json()) as { documents: ShopAgreementDocumentRegisterRow[] }).documents;
 }

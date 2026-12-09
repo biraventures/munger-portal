@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowUpDown, ChevronLeft, ChevronRight, Loader2, Search, Home } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
+import { PaymentCorrectionTracker } from "@/components/admin/payment-correction-tracker";
 import { searchProperties, type PropertySearchHit } from "@/lib/admin-property-api";
 import {
   fetchDashboardHoldingsAdmin,
@@ -136,6 +137,8 @@ export default function PropertyWiseReportPage() {
           Search a holding by number, owner name, or address. Opening one shows its full details, tax pending,
           change log, discrepancy and re-survey flags, and surveyor field visits - in a new window.
         </p>
+
+        {["tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role) && <PaymentCorrectionTracker ward={wardFilter || undefined} />}
 
         <div className="mb-5 flex gap-2">
           <div className="flex flex-1 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2.5">

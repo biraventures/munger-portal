@@ -16,6 +16,7 @@ export function DashboardGroup({
   description,
   icon,
   highlight = false,
+  defaultOpen = false,
   children,
 }: {
   id: string;
@@ -24,10 +25,12 @@ export function DashboardGroup({
   icon: ReactNode;
   /** Something in the group waits on this login's desk. */
   highlight?: boolean;
+  /** Starts open (e.g. the group that holds all of this login's work). */
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
   const items = Children.toArray(children).filter((c) => isValidElement(c));
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   useEffect(() => {
     try {

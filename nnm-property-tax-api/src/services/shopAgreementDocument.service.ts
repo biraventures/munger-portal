@@ -1,8 +1,8 @@
+import { pool } from "../config/db";
 import { shopAgreementDocumentRepository } from "../repositories/shopAgreementDocument.repository";
 import { shopAgreementDocumentRequestRepository } from "../repositories/shopAgreementDocumentRequest.repository";
 import { shopRepository } from "../repositories/shop.repository";
 import { ApiError } from "../utils/ApiError";
-import { SHOP_PUBLICATION_STAGE_ORDER, nextShopPublicationStage } from "../types/admin.types";
 import type { ShopAgreementDocumentMeta, ShopAgreementDocumentRequestMeta } from "../types/shop.types";
 import type { AdminRole } from "../types/admin.types";
 import { assertUploadSize } from "../utils/uploadLimits";
@@ -15,18 +15,17 @@ import { assertUploadSize } from "../utils/uploadLimits";
 const MAX_FILE_SIZE_BYTES = 7 * 1024 * 1024;
 
 /**
- * Validates and queues the signed agreement PDF for a shop as a
- * pending request - it does NOT become the live document yet. Both a
- * first-time upload and a change to an already-approved document go
- * through the same 3-stage review (Stall Prabhari -> City Manager ->
- * Deputy Municipal Commissioner, SHOP_PUBLICATION_STAGE_ORDER) before
- * taking effect - see shopAgreementDocumentRequest.repository.ts.
+ * Stall Prabhari: uploads a shop's signed agreement PDF with its agreement number and date. It waits for the Municipal
+ * Commissioner, who approves it directly; once approved it is kept for ever - never replaced or changed. A later
+ * agreement is uploaded the same way and added alongside the earlier ones (migration 217).
  */
 export async function uploadShopAgreementDocument(
   shopNo: string,
   fileData: Buffer,
   fileName: string,
   uploadedBy: string,
+  agreementNumber: string,
+  agreementDate: string,
 ): Promise<ShopAgreementDocumentRequestMeta> {
   const shop = await shopRepository.findByShopNo(shopNo);
   if (!shop) throw ApiError.notFound(`Shop not found: ${shopNo}`);
@@ -40,14 +39,32 @@ export async function uploadShopAgreementDocument(
   if (!isPdf) throw ApiError.badRequest("Only PDF files are accepted.");
   assertUploadSize("application/pdf", fileData.length);
 
-  const existingLive = await shopAgreementDocumentRepository.findMetaByShopNo(shopNo);
+  const number = agreementNumber.trim();
+  if (!number) throw ApiError.badRequest("Enter the agreement number.");
+  const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(agreementDate) || Number.isNaN(Date.parse(agreementDate))) throw ApiError.badRequest("Enter the date of the agreement.");
+  if (agreementDate > today) throw ApiError.badRequest("The agreement date cannot be in the future.");
+  if (agreementDate < "1950-01-01") throw ApiError.badRequest("Check the agreement date.");
+
+  const pending = await shopAgreementDocumentRequestRepository.findPendingByShopNo(shopNo);
+  if (pending) {
+    throw ApiError.badRequest(
+      `An agreement of this shop (No. ${pending.agreement_number ?? "-"}) is already waiting for the Municipal Commissioner's approval - upload the next one after it is decided.`,
+    );
+  }
+  const existing = await shopAgreementDocumentRepository.listMetaByShopNo(shopNo);
+  if (existing.some((d) => (d.agreement_number ?? "").trim().toUpperCase() === number.toUpperCase())) {
+    throw ApiError.badRequest(`Agreement No. ${number} is already saved for this shop.`);
+  }
   return shopAgreementDocumentRequestRepository.create({
     shopNo,
     fileData,
     fileName,
     fileSize: fileData.length,
-    isChange: existingLive !== null,
+    isChange: existing.length > 0,
     uploadedBy,
+    agreementNumber: number.slice(0, 100),
+    agreementDate,
   });
 }
 
@@ -55,47 +72,63 @@ export async function getShopAgreementDocumentMeta(shopNo: string): Promise<Shop
   return shopAgreementDocumentRepository.findMetaByShopNo(shopNo);
 }
 
-/** Approves a pending document request at the reviewer's own stage - advances to the next stage, or, at the final stage, makes the file the shop's live document. */
-export async function approveShopAgreementDocumentRequest(requestId: number, admin: { role: AdminRole; username: string; displayName: string }, notes: string | null): Promise<ShopAgreementDocumentRequestMeta> {
-  const request = await shopAgreementDocumentRequestRepository.findFullById(requestId);
-  if (!request) throw ApiError.notFound("Document request not found");
-  if (request.status !== "pending") throw ApiError.badRequest("This request has already been decided.");
-  if (admin.role !== request.current_stage) {
-    throw new ApiError(403, `This request is currently with ${request.current_stage.replace(/_/g, " ")} - it isn't at your stage.`);
-  }
-
-  await shopAgreementDocumentRequestRepository.recordApproval(requestId, request.current_stage, admin.username, admin.displayName, notes);
-
-  const atFinalStage = request.current_stage === SHOP_PUBLICATION_STAGE_ORDER[SHOP_PUBLICATION_STAGE_ORDER.length - 1];
-  if (!atFinalStage) {
-    const next = nextShopPublicationStage(request.current_stage as AdminRole);
-    if (!next || next === "approved") {
-      throw ApiError.badRequest("This request has no further stage to advance to, but isn't marked as final - please contact support.");
-    }
-    const advanced = await shopAgreementDocumentRequestRepository.advanceStage(requestId, request.current_stage, next);
-    if (!advanced) throw ApiError.badRequest("This request moved on before your approval could be recorded - please refresh.");
-    return advanced;
-  }
-
-  const finalized = await shopAgreementDocumentRequestRepository.approveFinal(requestId, request.current_stage);
-  if (!finalized) throw ApiError.badRequest("This request was already decided before your approval could be recorded - please refresh.");
-
-  // Final approval - this is now the shop's official document.
-  await shopAgreementDocumentRepository.upsert(request.shop_no, request.file_data, request.file_name, request.file_size, request.uploaded_by);
-
-  return finalized;
+function assertCommissioner(role: AdminRole) {
+  if (role !== "commissioner") throw new ApiError(403, "Shop agreements are approved by the Municipal Commissioner.");
 }
 
-export async function rejectShopAgreementDocumentRequest(requestId: number, admin: { role: AdminRole; username: string; displayName: string }, reason: string): Promise<ShopAgreementDocumentRequestMeta> {
+/** Municipal Commissioner: approves - the agreement is saved for ever, added to the shop's agreements (never replacing one). */
+export async function approveShopAgreementDocumentRequest(
+  requestId: number,
+  admin: { role: AdminRole; username: string; displayName: string },
+  notes: string | null,
+): Promise<ShopAgreementDocumentRequestMeta> {
+  assertCommissioner(admin.role);
   const request = await shopAgreementDocumentRequestRepository.findFullById(requestId);
   if (!request) throw ApiError.notFound("Document request not found");
   if (request.status !== "pending") throw ApiError.badRequest("This request has already been decided.");
-  if (admin.role !== request.current_stage) {
-    throw new ApiError(403, `This request is currently with ${request.current_stage.replace(/_/g, " ")} - it isn't at your stage.`);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const finalized = await shopAgreementDocumentRequestRepository.approveFinal(requestId, request.current_stage, client);
+    if (!finalized) throw ApiError.badRequest("This request was already decided before your approval could be recorded - please refresh.");
+    await shopAgreementDocumentRequestRepository.recordApproval(requestId, "commissioner", admin.username, admin.displayName, notes, client);
+    await shopAgreementDocumentRepository.insert(
+      {
+        shopNo: request.shop_no,
+        fileData: request.file_data,
+        fileName: request.file_name,
+        fileSize: request.file_size,
+        uploadedBy: request.uploaded_by,
+        uploadedAt: request.uploaded_at,
+        agreementNumber: request.agreement_number,
+        agreementDate: request.agreement_date_text ?? null,
+        approvedBy: admin.displayName,
+        requestId: Number(request.id),
+      },
+      client,
+    );
+    await client.query("COMMIT");
+    return finalized;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
   }
+}
+
+export async function rejectShopAgreementDocumentRequest(
+  requestId: number,
+  admin: { role: AdminRole; username: string; displayName: string },
+  reason: string,
+): Promise<ShopAgreementDocumentRequestMeta> {
+  assertCommissioner(admin.role);
+  const request = await shopAgreementDocumentRequestRepository.findFullById(requestId);
+  if (!request) throw ApiError.notFound("Document request not found");
+  if (request.status !== "pending") throw ApiError.badRequest("This request has already been decided.");
 
   const rejected = await shopAgreementDocumentRequestRepository.reject(requestId, request.current_stage, admin.username, admin.role, reason);
   if (!rejected) throw ApiError.badRequest("This request was already decided before your rejection could be recorded - please refresh.");
   return rejected;
 }
-

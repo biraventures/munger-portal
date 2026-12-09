@@ -1,7 +1,10 @@
 "use client";
 
 import { discrepancyPhotoNeeds, missingDiscrepancyPhotos } from "@/lib/discrepancy-photo-rules";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSurveyDraft } from "@/lib/survey-draft-api";
+import { basicSurveyProblems } from "@/lib/survey-completeness";
+import { ForwardChecklist, SaveStatus, SavedSurveysList } from "@/components/admin/survey-draft-ui";
 import { floorChangeProblem } from "@/components/floor-change-box";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -25,6 +28,8 @@ import {
   fileToBase64,
   type CaptureState,
 } from "@/components/admin/discrepancy-capture-section";
+
+const OLD_HOLDING_ROLES = ["tax_collector", "tax_surveyor", "mig_surveyor", "tax_daroga", "commissioner"];
 
 const inputClass =
   "w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-nnm-blue focus:ring-offset-1";
@@ -64,6 +69,12 @@ function ReportPropertyDiscrepancyContent() {
   // An old-record (MUNG-MIG-) holding: this is its survey entry, which also needs the Commissioner's approval.
   const isOld = found && holdingNo.trim().toUpperCase().startsWith("MUNG-MIG");
   const photoNeeds = discrepancyPhotoNeeds(originalForm, form);
+  // Saved as it goes (photos + GPS on the spot, measurements later in the office); forwarded when complete.
+  const survey = useSurveyDraft("discrepancy");
+  const hydrated = useRef(false);
+  const [recordedPaidTill, setRecordedPaidTill] = useState<string | null>(null);
+  const [resumedFrom, setResumedFrom] = useState<string | null>(null);
+  const [listKey, setListKey] = useState(0);
 
   useEffect(() => {
     fetchFormOptions()
@@ -73,6 +84,13 @@ function ReportPropertyDiscrepancyContent() {
 
   async function runSearch(value: string) {
     if (!value.trim()) return;
+    if (admin && admin.role !== "tax_collector" && !value.trim().toUpperCase().startsWith("MUNG-MIG-")) {
+      setSearchError("Only old (MUNG-MIG-) holdings can be surveyed from your login here - other holdings are surveyed by the Tax Collector.");
+      return;
+    }
+    hydrated.current = false;
+    await survey.flush();
+    survey.reset();
     setSearching(true);
     setSearchError(null);
     setFound(false);
@@ -86,9 +104,35 @@ function ReportPropertyDiscrepancyContent() {
       setOwnerOnRecord(String(result.property.owner_name ?? ""));
       const loaded = propertyFormFromExisting(result.property, result.floors ?? []);
       setForm(loaded);
-      setOriginalFloors(loaded.floors);
+      // Only floors actually on record (a holding with none - e.g. flagged for resurvey - gets a blank row to fill, which
+      // is a new floor, not a recorded one to be "removed").
+      setOriginalFloors((result.floors ?? []).length > 0 ? loaded.floors : []);
       setOriginalForm(loaded);
+      setRecordedPaidTill((result.property.tax_paid_till_year as string | null) ?? null);
+      setDiscrepancyNotes("");
+      setCapture(blankCaptureState());
+      setResumedFrom(null);
       setFound(true);
+      // Pick up this officer's saved survey of the holding (or start one).
+      try {
+        const d = await survey.start(value.trim());
+        const saved = d.formData as { form?: Partial<AdminPropertyFormState>; notes?: string };
+        if (saved.form) {
+          setForm({ ...loaded, ...saved.form });
+          setDiscrepancyNotes(String(saved.notes ?? ""));
+          setResumedFrom(d.updatedAt);
+        }
+        if (d.photos.length || d.gpsLat != null) {
+          const [site, receipt, aadhaar, owner] = await Promise.all(
+            (["site", "receipt", "aadhaar", "owner"] as const).map((s) => survey.loadPhoto(d, s).catch(() => null)),
+          );
+          setCapture({ gpsLat: d.gpsLat, gpsLng: d.gpsLng, photoFile: site, previousReceiptFile: receipt, aadhaarFile: aadhaar, ownerFile: owner });
+          setResumedFrom(d.updatedAt);
+        }
+      } catch {
+        // Saving as you go is unavailable just now: the survey can still be filled in and forwarded in one go.
+      }
+      hydrated.current = true;
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : "Search failed.");
     } finally {
@@ -117,7 +161,58 @@ function ReportPropertyDiscrepancyContent() {
     }
   }, [searchParams]);
 
+  // Details are saved shortly after each change.
+  useEffect(() => {
+    if (!found || !hydrated.current || !survey.draft) return;
+    survey.saveForm({ form, notes: discrepancyNotes });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- save on a change of what was entered only
+  }, [form, discrepancyNotes]);
+
+  // A photo is saved the moment it is taken (with the GPS then known); the GPS the moment it is captured.
+  function onCaptureChange(next: CaptureState) {
+    const prev = capture;
+    setCapture(next);
+    if (!survey.draft) return;
+    const gps = { lat: next.gpsLat, lng: next.gpsLng };
+    const slots = [
+      ["site", "photoFile"],
+      ["receipt", "previousReceiptFile"],
+      ["aadhaar", "aadhaarFile"],
+      ["owner", "ownerFile"],
+    ] as const;
+    for (const [slot, key] of slots) if (prev[key] !== next[key]) void survey.savePhoto(slot, next[key], gps);
+    if (next.gpsLat != null && next.gpsLng != null && (prev.gpsLat !== next.gpsLat || prev.gpsLng !== next.gpsLng)) {
+      survey.saveForm({ form, notes: discrepancyNotes }, { lat: next.gpsLat, lng: next.gpsLng });
+    }
+  }
+
+  /** Everything still missing before the survey can be forwarded. */
+  function surveyProblems(): string[] {
+    const p: string[] = [];
+    if (!discrepancyNotes.trim()) p.push(isOld ? "Survey remarks" : "What doesn't match the records");
+    p.push(...basicSurveyProblems(form));
+    if (!form.aadhaarNumber.trim() && !form.ownerDeceased && !form.aadhaarRefused) {
+      p.push("Aadhaar number (or tick that the owner has died / does not agree to give it)");
+    }
+    const floorProblem = floorChangeProblem(originalFloors, form.floors, form.floorChange);
+    if (floorProblem) p.push(floorProblem);
+    const photoProblem = missingDiscrepancyPhotos(
+      photoNeeds,
+      { site: !!capture.photoFile, aadhaar: !!capture.aadhaarFile, owner: !!capture.ownerFile, receipt: !!capture.previousReceiptFile },
+      form,
+      isOld,
+    );
+    if (photoProblem) p.push(photoProblem);
+    if (capture.gpsLat == null) p.push("GPS location of the holding (capture it at the site)");
+    return p;
+  }
+  const problems = found ? surveyProblems() : [];
+
   async function handleSubmit() {
+    if (problems.length) {
+      setSubmitError(problems[0]!);
+      return;
+    }
     if (!discrepancyNotes.trim()) {
       setSubmitError(
         isOld ? "Write your survey remarks - what you found at the house." : "Describe what you found that doesn't match the records.",
@@ -135,8 +230,9 @@ function ReportPropertyDiscrepancyContent() {
     }
     const photoProblem = missingDiscrepancyPhotos(
       photoNeeds,
-      { site: !!capture.photoFile, aadhaar: !!capture.aadhaarFile, owner: !!capture.ownerFile },
+      { site: !!capture.photoFile, aadhaar: !!capture.aadhaarFile, owner: !!capture.ownerFile, receipt: !!capture.previousReceiptFile },
       form,
+      isOld,
     );
     if (photoProblem) {
       setSubmitError(photoProblem);
@@ -147,7 +243,7 @@ function ReportPropertyDiscrepancyContent() {
     try {
       const [photoBase64Data, previousReceiptPhotoBase64Data, aadhaarPhotoBase64Data, ownerPhotoBase64Data] = await Promise.all([
         capture.photoFile ? fileToBase64(capture.photoFile) : undefined,
-        capture.previousReceiptFile ? fileToBase64(capture.previousReceiptFile) : undefined,
+        capture.previousReceiptFile && !form.receiptRefused ? fileToBase64(capture.previousReceiptFile) : undefined,
         capture.aadhaarFile && !form.ownerDeceased && !form.aadhaarRefused ? fileToBase64(capture.aadhaarFile) : undefined,
         capture.ownerFile ? fileToBase64(capture.ownerFile) : undefined,
       ]);
@@ -165,6 +261,8 @@ function ReportPropertyDiscrepancyContent() {
         ownerPhotoBase64Data,
         ownerPhotoMimeType: capture.ownerFile?.type,
       });
+      await survey.markForwarded();
+      setListKey((k) => k + 1);
       setSuccess(isOld ? "old" : "report");
       setFound(false);
       setHoldingNo("");
@@ -181,9 +279,9 @@ function ReportPropertyDiscrepancyContent() {
     return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Loading…</div>;
   }
 
-  // An old (MUNG-MIG) holding's details can also be entered by the Tax Surveyor, Tax Daroga or Commissioner.
-  const oldHoldingEntry = (searchParams.get("holding") ?? holdingNo).toUpperCase().startsWith("MUNG-MIG-");
-  if (admin.role !== "tax_collector" && !(oldHoldingEntry && ["tax_collector", "tax_surveyor", "tax_daroga", "commissioner"].includes(admin.role))) {
+  // An old (MUNG-MIG) holding's details can also be entered by the Tax Surveyor, MIG Surveyor, Tax Daroga or Commissioner
+  // (they open the page to continue a saved survey, or search an old holding); other holdings are the Tax Collector's.
+  if (!OLD_HOLDING_ROLES.includes(admin.role)) {
     return (
       <div className="min-h-screen bg-slate-50">
         <AdminHeader admin={admin} />
@@ -241,6 +339,17 @@ function ReportPropertyDiscrepancyContent() {
               "Submitted for review. Nothing changes on the record until all four stages approve it."
             )}
           </div>
+        )}
+
+        {!found && (
+          <SavedSurveysList
+            kind="discrepancy"
+            refreshKey={listKey}
+            onOpen={(h) => {
+              setHoldingNo(h);
+              runSearch(h);
+            }}
+          />
         )}
 
         <div className="mb-6 flex items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -357,6 +466,7 @@ function ReportPropertyDiscrepancyContent() {
 
         {found && (
           <div className="space-y-6">
+            {survey.draft && <SaveStatus state={survey.state} savedAt={survey.savedAt} error={survey.error} resumedFrom={resumedFrom} />}
             <div className="rounded-xl border border-slate-200 bg-white p-6">
               <p className="mb-4 text-sm text-slate-600">
                 {isOld ? "Old record" : "On record"}: <span className="font-semibold text-slate-800">{ownerOnRecord}</span>.{" "}
@@ -384,14 +494,25 @@ function ReportPropertyDiscrepancyContent() {
                 originalFloors={originalFloors}
                 usageTypes={formOptions?.usageTypes ?? []}
                 solidWasteChargeTypes={formOptions?.solidWasteChargeTypes ?? []}
+                taxPaidTill={{
+                  recorded: recordedPaidTill,
+                  editable: !recordedPaidTill || (isOld && !!capture.previousReceiptFile && !form.receiptRefused),
+                  hint:
+                    isOld && recordedPaidTill
+                      ? "As on record. With the old receipt attached below, choose the year shown on it."
+                      : !recordedPaidTill
+                        ? "Not on record - choose it if known."
+                        : undefined,
+                }}
               />
             </div>
 
             <DiscrepancyCaptureSection
               state={capture}
-              onChange={setCapture}
+              onChange={onCaptureChange}
               hideAadhaar={form.ownerDeceased || form.aadhaarRefused}
               needs={photoNeeds}
+              oldHolding={isOld ? { form, onFormChange: setForm } : undefined}
             />
 
             {submitError && (
@@ -401,12 +522,13 @@ function ReportPropertyDiscrepancyContent() {
               </div>
             )}
 
+            <ForwardChecklist problems={problems} />
             <button
               onClick={handleSubmit}
-              disabled={submitting}
+              disabled={submitting || problems.length > 0}
               className="w-full rounded-md bg-nnm-blue px-4 py-3 text-sm font-semibold text-white hover:bg-nnm-blue-dark disabled:opacity-60"
             >
-              {submitting ? "Submitting…" : "Submit for Review"}
+              {submitting ? "Forwarding…" : "Forward for Review"}
             </button>
           </div>
         )}

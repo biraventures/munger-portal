@@ -5,7 +5,7 @@ import { generateDemandNotice } from "./demandNotice.service";
 import { propertyRepository } from "../repositories/property.repository";
 import { adminRepository } from "../repositories/admin.repository";
 import { annualSolidWasteCharge } from "./charges.service";
-import { SOLID_WASTE_RATE } from "../constants/taxRates";
+import { SOLID_WASTE_RATE, solidWasteMonthlyRate, solidWasteTypeForArea } from "../constants/taxRates";
 import { ApiError } from "../utils/ApiError";
 import fs from "node:fs";
 import path from "node:path";
@@ -154,14 +154,20 @@ export async function listSolidWasteRequestsFor(admin: Actor) {
 async function applyApprovedType(client: PoolClient, r: SolidWasteRequestRow, by: string): Promise<number> {
   const property = await propertyRepository.findByHoldingNo(r.holding_no);
   if (!property) throw ApiError.notFound("Holding not found.");
-  const hadType = property.is_bwg || SOLID_WASTE_RATE[String(property.solid_waste_charge_type ?? "").trim()] !== undefined;
+  const hadType = property.is_bwg || solidWasteMonthlyRate(property.solid_waste_charge_type) !== undefined;
   const oldCharge = hadType ? Number(annualSolidWasteCharge(property)) : null;
-  const charge = Number(annualSolidWasteCharge({ ...property, solid_waste_charge_type: r.requested_type }));
+  // Shops and marriage halls are charged by size: the slab follows the holding's built-up area in use.
+  const { rows: area } = await client.query<{ sqft: string | null }>(
+    `SELECT SUM(buildup_sqft) AS sqft FROM floors WHERE holding_no = $1 AND COALESCE(closing_year, '') = ''`,
+    [r.holding_no],
+  );
+  const type = solidWasteTypeForArea(r.requested_type, Number(area[0]?.sqft ?? 0));
+  const charge = Number(annualSolidWasteCharge({ ...property, solid_waste_charge_type: type }));
   await client.query(
     `UPDATE properties SET solid_waste_charge_type = $2, solid_waste_charge = $3,
        solid_waste_months = COALESCE(NULLIF(solid_waste_months, 0), 12),
        last_modified_by = LEFT($4, 64), last_modified_date = now() WHERE holding_no = $1`,
-    [r.holding_no, r.requested_type, charge, by],
+    [r.holding_no, type, charge, by],
   );
   if (oldCharge !== null) return charge !== oldCharge ? supersedeOpenFullNotices(r.holding_no, client) : 0;
   return charge > 0 ? supersedeNoticesWithoutSolidWaste(r.holding_no, client) : 0;

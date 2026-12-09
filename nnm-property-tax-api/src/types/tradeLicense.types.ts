@@ -78,6 +78,8 @@ export interface TradeLicenseApplicationRow {
   nnm_shop_no: string | null;
   license_issued_on: string | null;
   license_valid_till: string | null;
+  /** TLA_____/YYYY (turnover up to Rs 10 lakh) / TLB_____/YYYY (above), YYYY = calendar year of issue; given at final approval. */
+  license_number: string | null;
 }
 
 export interface TradeLicenseDocumentChecklistRow {

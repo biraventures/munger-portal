@@ -46,10 +46,10 @@ export const listAllStaffHandler = asyncHandler(async (_req: Request, res: Respo
 /**
  * GET /api/v1/attendance/staff/names - a minimal id/name/nameHi/ward
  * list for the Hindi-name correction screen, open to
- * NAME_CORRECTION_ROLES (attendance_admin, sanitation_officer,
+ * NAME_CORRECTION_ROLES (attendance_admin, apswmo,
  * apswmo, sanitation_prabhari). Deliberately separate from
  * listAllStaffHandler ("/staff/all") rather than widening that
- * endpoint's existing attendance_admin/sanitation_officer-only scope
+ * endpoint's existing attendance_admin/apswmo-only scope
  * - apswmo and sanitation_prabhari get just enough to review and fix
  * a wrong Hindi-name guess, nothing else about the roster.
  */
@@ -191,7 +191,7 @@ const nameHiBodySchema = z.object({ nameHi: z.string().trim().max(255).nullish()
  * PATCH /api/v1/attendance/staff/:id/name-hi - corrects the auto-
  * transliterated Hindi display name (see migration 094 and the
  * frontend's hindi-name-transliterate.ts). Open to attendance_admin,
- * sanitation_officer, apswmo, and sanitation_prabhari - a wider set
+ * apswmo, and sanitation_prabhari - a wider set
  * than updateStaffDetailsHandler's name/Unique-ID edit, since fixing
  * a wrongly-guessed Hindi name is low-risk and these are exactly the
  * roles who review the roster day to day.

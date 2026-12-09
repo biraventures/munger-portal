@@ -3,9 +3,10 @@ import { pool } from "../config/db";
 import { ApiError } from "../utils/ApiError";
 import type { AttendanceTokenPayload } from "../types/attendance.types";
 import {
-  ENCROACHMENT_OFFICER, checkFineInput, checkGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
+  ENCROACHMENT_OFFICER, WARD_NO, wardNo, checkFineInput, optionalGps, cleanPhone, nextNumber, requireMedia, signMediaLink,
   type FineInput,
 } from "./enforcementCommon.service";
+import { PERMANENT_NOTICE_DAYS, encroachmentNoticeText } from "./enforcementNotice.service";
 
 const isOfficer = (a: AttendanceTokenPayload) => ENCROACHMENT_OFFICER.includes(a.role);
 /** Field staff see only the cases they registered; the officer and the Commissioner / DMC see all. */
@@ -17,7 +18,7 @@ async function logEvent(client: PoolClient, caseId: number | string, action: str
 
 interface CaseRow {
   id: string; case_no: string; kind: "temporary" | "permanent"; status: string; created_by: string;
-  ward: string | null; encroacher_name: string; encroacher_phone: string; latitude: string; longitude: string;
+  ward: string | null; encroacher_name: string; encroacher_phone: string; latitude: string | null; longitude: string | null;
   removed_at: Date | null;
 }
 
@@ -31,7 +32,7 @@ async function lockCase(client: PoolClient, id: number, actor: AttendanceTokenPa
 
 export interface NewCaseInput {
   kind: string; ward?: string | null; locationText: string; description: string;
-  latitude: number; longitude: number; encroacherName: string; encroacherPhone: string;
+  latitude?: number | string | null; longitude?: number | string | null; encroacherName: string; encroacherPhone: string;
   encroacherAddress?: string | null; photoMediaId?: number | null;
 }
 
@@ -40,7 +41,8 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
   const name = (input.encroacherName ?? "").trim();
   if (name.length < 2) throw ApiError.badRequest("Enter the name of the encroacher.");
   const phone = cleanPhone(input.encroacherPhone ?? "");
-  const gps = checkGps(input.latitude, input.longitude);
+  // GPS is optional for encroachment (kept when captured).
+  const gps = optionalGps(input.latitude, input.longitude);
   const location = (input.locationText ?? "").trim();
   const description = (input.description ?? "").trim();
   if (location.length < 3) throw ApiError.badRequest("Describe the location of the encroachment.");
@@ -55,9 +57,17 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
       `INSERT INTO encroachment_cases (case_no, kind, status, ward, location_text, description, latitude, longitude,
          encroacher_name, encroacher_phone, encroacher_address, photo_media_id, created_by, created_by_name)
        VALUES ($1,$2,'registered',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-      [caseNo, input.kind, input.ward?.trim() || null, location, description, gps.lat, gps.lng, name, phone,
+      [caseNo, input.kind, input.ward?.trim() || null, location, description, gps?.lat ?? null, gps?.lng ?? null, name, phone,
        input.encroacherAddress?.trim() || null, photoId, actor.username, actor.displayName]);
     await logEvent(client, rows[0]!.id, "registered", `${input.kind === "temporary" ? "Temporary" : "Permanent"} encroachment marked at ${location}`, actor);
+    // The notice is generated straight away, in the name of the City Manager, for printing (enforcementNotice.service).
+    const kind = input.kind as "temporary" | "permanent";
+    await client.query(
+      `INSERT INTO encroachment_notices (case_id, notice_type, notice_text, issued_by_name, period_hours) VALUES ($1, $2, $3, 'City Manager', $4)`,
+      [rows[0]!.id, kind === "temporary" ? "temporary_24h" : "permanent", encroachmentNoticeText(kind), kind === "temporary" ? 24 : PERMANENT_NOTICE_DAYS * 24],
+    );
+    if (kind === "permanent") await client.query(`UPDATE encroachment_cases SET status = 'notice_issued' WHERE id = $1`, [rows[0]!.id]);
+    await logEvent(client, rows[0]!.id, "notice_generated", `Notice generated (${kind === "temporary" ? "24 hours" : `${PERMANENT_NOTICE_DAYS} days`} from service) - to print and serve`, actor);
     await client.query("COMMIT");
     return { id: rows[0]!.id, caseNo };
   } catch (err) {
@@ -68,12 +78,13 @@ export async function createCase(input: NewCaseInput, actor: AttendanceTokenPayl
   }
 }
 
-export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: string; status?: string; q?: string }) {
+export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: string; status?: string; q?: string; ward?: string }) {
   const where: string[] = [];
   const params: unknown[] = [];
   if (filter.kind === "temporary" || filter.kind === "permanent") { params.push(filter.kind); where.push(`c.kind = $${params.length}`); }
   if (filter.status) { params.push(filter.status); where.push(`c.status = $${params.length}`); }
   if (filter.q?.trim()) { params.push(`%${filter.q.trim()}%`); where.push(`(c.case_no ILIKE $${params.length} OR c.encroacher_name ILIKE $${params.length} OR c.encroacher_phone ILIKE $${params.length} OR c.location_text ILIKE $${params.length})`); }
+  if (wardNo(filter.ward)) { params.push(wardNo(filter.ward)); where.push(`${WARD_NO("c")} = $${params.length}`); }
   if (seesOnlyOwn(actor)) { params.push(actor.username); where.push(`c.created_by = $${params.length}`); }
   const { rows } = await pool.query(
     `SELECT c.id, c.case_no, c.kind, c.status, c.ward, c.location_text, c.encroacher_name, c.encroacher_phone, c.created_at,
@@ -82,6 +93,55 @@ export async function listCases(actor: AttendanceTokenPayload, filter: { kind?: 
        FROM encroachment_cases c ${where.length ? "WHERE " + where.join(" AND ") : ""}
       ORDER BY c.created_at DESC LIMIT 500`, params);
   return rows;
+}
+
+/**
+ * Counts at each step, for the summary on the cases page (field staff: the cases they registered): per kind and status,
+ * temporary cases whose 24 hours have run out with the encroachment not yet removed (a fine is due), Amin's reports past
+ * their due date, and the fines.
+ */
+export async function caseSummary(actor: AttendanceTokenPayload, ward?: string) {
+  const own = seesOnlyOwn(actor);
+  const params: unknown[] = own ? [actor.username] : [];
+  let scope = own ? "AND c.created_by = $1" : "";
+  if (wardNo(ward)) {
+    params.push(wardNo(ward));
+    scope += ` AND ${WARD_NO("c")} = $${params.length}`;
+  }
+  const [byStatus, extra] = await Promise.all([
+    pool.query<{ kind: string; status: string; n: number }>(
+      `SELECT c.kind, c.status, count(*)::int AS n FROM encroachment_cases c WHERE TRUE ${scope} GROUP BY 1, 2`,
+      params,
+    ),
+    pool.query<{ overdue_24h: number; amin_overdue: number; fines_unpaid: number; fines_unpaid_amount: string; fines_paid: number; fines_paid_amount: string }>(
+      `SELECT
+         (SELECT count(*)::int FROM encroachment_cases c
+           WHERE c.kind = 'temporary' AND c.status = 'notice_served' ${scope}
+             AND EXISTS (SELECT 1 FROM encroachment_notices n WHERE n.case_id = c.id AND n.notice_type = 'temporary_24h' AND n.deadline_at < now())) AS overdue_24h,
+         (SELECT count(*)::int FROM encroachment_measurement_orders m JOIN encroachment_cases c ON c.id = m.case_id
+           WHERE m.report_received_at IS NULL AND m.due_date < CURRENT_DATE ${scope}) AS amin_overdue,
+         (SELECT count(*)::int FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'unpaid' ${scope}) AS fines_unpaid,
+         (SELECT COALESCE(sum(f.amount), 0) FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'unpaid' ${scope}) AS fines_unpaid_amount,
+         (SELECT count(*)::int FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'paid' ${scope}) AS fines_paid,
+         (SELECT COALESCE(sum(f.amount), 0) FROM enforcement_fines f JOIN encroachment_cases c ON c.id = f.encroachment_case_id WHERE f.status = 'paid' ${scope}) AS fines_paid_amount`,
+      params,
+    ),
+  ]);
+  const counts: Record<string, Record<string, number>> = { temporary: {}, permanent: {} };
+  for (const r of byStatus.rows) (counts[r.kind] ??= {})[r.status] = r.n;
+  const e = extra.rows[0]!;
+  // Wards that have cases, for the ward filter.
+  const wards = await pool.query<{ w: string }>(
+    `SELECT DISTINCT ${WARD_NO("c")} AS w FROM encroachment_cases c WHERE ${WARD_NO("c")} IS NOT NULL ${own ? "AND c.created_by = $1" : ""} ORDER BY 1`,
+    own ? [actor.username] : [],
+  );
+  return {
+    wards: wards.rows.map((r) => r.w).sort((a, b) => Number(a) - Number(b)),
+    counts,
+    overdue24h: e.overdue_24h,
+    aminOverdue: e.amin_overdue,
+    fines: { unpaid: e.fines_unpaid, unpaidAmount: Number(e.fines_unpaid_amount), paid: e.fines_paid, paidAmount: Number(e.fines_paid_amount) },
+  };
 }
 
 export async function getCase(id: number, actor: AttendanceTokenPayload) {
@@ -118,12 +178,19 @@ export async function serveTemporaryNotice(id: number, input: { proofMode: strin
     if (c.kind !== "temporary") throw ApiError.badRequest("A 24-hour notice applies to temporary encroachments only.");
     if (c.status !== "registered") throw ApiError.badRequest("The notice has already been served for this case.");
     const mediaId = input.proofMode === "notice_photo"
-      ? await requireMedia(client, input.proofMediaId, "encroachment", ["photo"], ["notice_photo"])
+      ? await requireMedia(client, input.proofMediaId, "encroachment", ["photo"], ["notice_photo", "notice_receipt"])
       : await requireMedia(client, input.proofMediaId, "encroachment", ["video"], ["miking_video"]);
-    await client.query(
-      `INSERT INTO encroachment_notices (case_id, notice_type, notice_text, proof_mode, proof_media_id, issued_by_name, issued_at, served_at, served_by_name, deadline_at)
-       VALUES ($1,'temporary_24h',$2,$3,$4,$5, now(), now(), $5, now() + interval '24 hours')`,
-      [id, input.noticeText?.trim() || null, input.proofMode, mediaId, actor.displayName]);
+    // The notice generated when the case was reported (if any) is the one served; older cases get one now.
+    const gen = await client.query(
+      `UPDATE encroachment_notices SET proof_mode = $2, proof_media_id = $3, served_at = now(), served_by_name = $4, deadline_at = now() + interval '24 hours'
+        WHERE case_id = $1 AND notice_type = 'temporary_24h' AND served_at IS NULL`,
+      [id, input.proofMode, mediaId, actor.displayName]);
+    if (!gen.rowCount) {
+      await client.query(
+        `INSERT INTO encroachment_notices (case_id, notice_type, notice_text, proof_mode, proof_media_id, issued_by_name, issued_at, served_at, served_by_name, deadline_at)
+         VALUES ($1,'temporary_24h',$2,$3,$4,$5, now(), now(), $5, now() + interval '24 hours')`,
+        [id, input.noticeText?.trim() || null, input.proofMode, mediaId, actor.displayName]);
+    }
     await client.query(`UPDATE encroachment_cases SET status = 'notice_served' WHERE id = $1`, [id]);
     await logEvent(client, id, "notice_served", `24-hour notice served (${input.proofMode === "notice_photo" ? "photo of notice" : "video of miking"}); removal due within 24 hours`, actor);
     await client.query("COMMIT");
@@ -273,8 +340,11 @@ export function markPermanentNoticeServed(id: number, input: { signedCopyMediaId
     const n = await client.query<{ id: string; served_at: Date | null }>(`SELECT id, served_at FROM encroachment_notices WHERE case_id = $1 AND notice_type = 'permanent' FOR UPDATE`, [id]);
     if (!n.rows[0]) throw ApiError.badRequest("The notice has not been issued yet.");
     if (n.rows[0].served_at) throw ApiError.badRequest("The notice is already marked as served.");
-    const media = await requireMedia(client, input.signedCopyMediaId, "encroachment", ["photo", "document"], ["signed_notice"]);
-    await client.query(`UPDATE encroachment_notices SET served_at = now(), served_by_name = $2, proof_mode = 'signed_copy', proof_media_id = $3 WHERE id = $1`, [n.rows[0].id, actor.displayName, media]);
+    const media = await requireMedia(client, input.signedCopyMediaId, "encroachment", ["photo", "document"], ["signed_notice", "notice_receipt"]);
+    await client.query(
+      `UPDATE encroachment_notices SET served_at = now(), served_by_name = $2, proof_mode = 'signed_copy', proof_media_id = $3,
+              deadline_at = CASE WHEN period_hours IS NOT NULL THEN now() + make_interval(hours => period_hours) END WHERE id = $1`,
+      [n.rows[0].id, actor.displayName, media]);
     await logEvent(client, id, "notice_served", "Signed notice served on the encroacher", actor);
   });
 }

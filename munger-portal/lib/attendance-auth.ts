@@ -4,7 +4,6 @@ const USER_KEY = "nnm_attendance_user";
 export type AttendanceRole =
   | "jamadar"
   | "driver_supervisor"
-  | "sanitation_officer"
   | "sanitation_prabhari"
   | "attendance_admin"
   | "junior_engineer"
@@ -26,6 +25,7 @@ export type AttendanceRole =
   | "deputy_mayor"
   | "encroachment_staff"
   | "mobile_court_staff"
+  | "enforcement_nodal"
   | "je_civil"
   | "je_mechanical"
   | "ae_civil"
@@ -35,7 +35,6 @@ export type AttendanceRole =
 export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
   jamadar: "Jamadar",
   driver_supervisor: "Driver Supervisor",
-  sanitation_officer: "Sanitation Officer",
   sanitation_prabhari: "Sanitation Prabhari",
   attendance_admin: "Attendance Admin",
   junior_engineer: "Junior Engineer",
@@ -51,12 +50,13 @@ export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
   pyau_je: "Junior Engineer (Pyau)",
   pyau_ae: "Assistant Engineer (Pyau)",
   pyau_contractor: "Maintenance Contractor (Pyau)",
-  apswmo: "APSWMO",
+  apswmo: "APSWMO (Sanitation Officer)",
   ward_parshad: "Ward Parshad",
   mayor: "Mayor",
   deputy_mayor: "Deputy Mayor",
   encroachment_staff: "Encroachment Staff",
   mobile_court_staff: "Mobile Court Staff",
+  enforcement_nodal: "Encroachment / Mobile Court Nodal",
   je_civil: "Junior Engineer (Civil)",
   je_mechanical: "Junior Engineer (Mechanical)",
   ae_civil: "Assistant Engineer (Civil)",
@@ -67,7 +67,6 @@ export const ATTENDANCE_ROLE_LABELS: Record<AttendanceRole, string> = {
 export const ATTENDANCE_ROLE_LABELS_HI: Record<AttendanceRole, string> = {
   jamadar: "जमादार",
   driver_supervisor: "ड्राइवर सुपरवाइज़र",
-  sanitation_officer: "सफाई अधिकारी",
   sanitation_prabhari: "सफाई प्रभारी",
   attendance_admin: "अटेंडेंस एडमिन",
   junior_engineer: "कनिष्ठ अभियंता",
@@ -83,12 +82,13 @@ export const ATTENDANCE_ROLE_LABELS_HI: Record<AttendanceRole, string> = {
   pyau_je: "कनिष्ठ अभियंता (प्याऊ)",
   pyau_ae: "सहायक अभियंता (प्याऊ)",
   pyau_contractor: "मेंटेनेंस कॉन्ट्रैक्टर (प्याऊ)",
-  apswmo: "एपीएसडब्ल्यूएमओ",
+  apswmo: "एपीएसडब्ल्यूएमओ (सफाई अधिकारी)",
   ward_parshad: "वार्ड पार्षद",
   mayor: "मेयर",
   deputy_mayor: "उप मेयर",
   encroachment_staff: "अतिक्रमण स्टाफ",
   mobile_court_staff: "मोबाइल कोर्ट स्टाफ",
+  enforcement_nodal: "अतिक्रमण / मोबाइल कोर्ट नोडल",
   je_civil: "कनिष्ठ अभियंता (सिविल)",
   je_mechanical: "कनिष्ठ अभियंता (यांत्रिक)",
   ae_civil: "सहायक अभियंता (सिविल)",
@@ -102,7 +102,7 @@ export function attendanceRoleLabel(role: AttendanceRole, lang: "en" | "hi"): st
 }
 
 export const WARD_SCOPED_ROLES: AttendanceRole[] = ["jamadar", "driver_supervisor", "ward_parshad"];
-export const OFFICER_ROLES: AttendanceRole[] = ["sanitation_officer", "sanitation_prabhari", "attendance_admin"];
+export const OFFICER_ROLES: AttendanceRole[] = ["apswmo", "sanitation_prabhari", "attendance_admin"];
 
 export interface AttendanceUserInfo {
   id: number;

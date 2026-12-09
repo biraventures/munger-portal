@@ -29,7 +29,7 @@ export function requireAttendanceReportAccess(req: Request, _res: Response, next
     throw new ApiError(401, "Invalid or expired session - please log in again");
   }
 
-  if (decoded.type === "attendance" && (decoded.role === "sanitation_officer" || decoded.role === "attendance_admin")) {
+  if (decoded.type === "attendance" && (decoded.role === "apswmo" || decoded.role === "attendance_admin")) {
     req.attendanceUser = decoded;
     next();
     return;

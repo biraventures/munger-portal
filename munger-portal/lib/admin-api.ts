@@ -949,6 +949,24 @@ export async function setSurveyorWards(
   return body;
 }
 
+/** MIG Surveyors (old holdings only) with the wards given to them - several may share a ward. */
+export async function fetchMigSurveyors(): Promise<{ username: string; displayName: string; wards: string[] }[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/mig-surveyors`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the list of MIG Surveyors.");
+  return (await res.json()).migSurveyors;
+}
+
+export async function setMigSurveyorWards(username: string, wards: string[]): Promise<{ wards: string[] }> {
+  const res = await fetch(`${API_BASE_URL}/admin/mig-surveyors/${encodeURIComponent(username)}/wards`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ wards }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Could not save the wards.");
+  return body;
+}
+
 export async function fetchTaxSurveyors(): Promise<TaxSurveyorOption[]> {
   const res = await fetch(`${API_BASE_URL}/admin/tax-surveyors`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Could not load the list of Tax Surveyors.");
@@ -1202,6 +1220,23 @@ export interface UnsettledDemandNoticeAdmin {
   demandNo: string;
   formattedDemandNo: string;
   totalAmountDemanded: string;
+  /** The solid waste user charge in this notice ("0" when none) - paying it is optional. */
+  solidWasteCharge?: string;
+  userChargeOptional?: boolean;
+}
+
+/** The same demand re-issued without the solid waste user charge (paying it is optional); returns the new notice. */
+export async function reissueWithoutUserChargeAdmin(holdingNo: string, demandNo: string): Promise<{ demandNo: string; total: number }> {
+  const res = await fetch(
+    `${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/demand-notices/${encodeURIComponent(demandNo)}/without-user-charge`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+    },
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Could not prepare the notice without the user charge.");
+  return { demandNo: String(body.demandNo), total: Number(body.totals?.grandTotal) };
 }
 
 export async function fetchUnsettledDemandNoticesAdmin(
@@ -2533,4 +2568,11 @@ export async function discardMigratedReviewRow(id: string, note: string): Promis
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || "Could not discard this row.");
+}
+
+/** Collections still to be reconciled: with the Project Manager (pending) and with the Tax Daroga (pmVerified). */
+export async function fetchInstrumentCounts(): Promise<{ pending: number; pmVerified: number }> {
+  const res = await fetch(`${API_BASE_URL}/admin/instrument-reconciliation/count`, { headers: authHeaders() });
+  if (!res.ok) throw new Error("Could not load the reconciliation count.");
+  return res.json();
 }

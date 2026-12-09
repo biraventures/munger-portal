@@ -8,8 +8,9 @@ export const PROGRESS_REPORT_ROLES = [
   "agency_operator",
   "tax_collector",
   "tax_surveyor",
+  "mig_surveyor",
   "tax_daroga",
-  "trade_license_nodal",
+  "stall_prabhari",
   "city_manager",
   "deputy_commissioner",
   "commissioner",
@@ -19,6 +20,7 @@ export const PROGRESS_REPORT_ROLES = [
 export function ProgressReportCard({ role }: { role: string }) {
   if (!PROGRESS_REPORT_ROLES.includes(role)) return null;
   const supervisor = ["commissioner", "deputy_commissioner", "city_manager"].includes(role);
+  const fieldSupervisor = role === "tax_daroga" || role === "agency_project_manager";
   return (
     <Link
       href="/admin/progress-report"
@@ -31,7 +33,12 @@ export function ProgressReportCard({ role }: { role: string }) {
         <span className="block text-base font-semibold text-slate-900">My Progress Report</span>
         <span className="block text-sm text-slate-600">
           Collection made, changes to holdings, notices, approvals and other work - for today, a week, last month or any period
-          {supervisor ? "; also any officer's report" : ""}.
+          {supervisor
+            ? "; also any officer's report"
+            : fieldSupervisor
+              ? "; also each Tax Collector's, Tax Surveyor's and MIG Surveyor's report"
+              : ""}
+          .
         </span>
       </span>
     </Link>

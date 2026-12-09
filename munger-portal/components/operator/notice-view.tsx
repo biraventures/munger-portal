@@ -379,6 +379,15 @@ export function NoticeView({
               </td>
               <td className="border-x border-slate-400 px-1.5 py-px text-right">{extraCharges ? str(p.solid_waste_charge) : <b>{str(p.solid_waste_charge)}</b>}</td>
             </tr>
+            {t.solidWasteNotIncluded && (
+              <tr>
+                <td colSpan={6} className="border-x border-slate-400 px-1.5 py-px text-[10px] italic text-slate-700">
+                  Solid waste user charge of ₹{t.solidWasteNotIncluded.amount} for{" "}
+                  {t.solidWasteNotIncluded.years === 1 ? t.solidWasteNotIncluded.toYear : `${t.solidWasteNotIncluded.fromYear} to ${t.solidWasteNotIncluded.toYear}`}{" "}
+                  not included at the owner&apos;s choice - it remains due as arrears and will be charged with the next user charge payment.
+                </td>
+              </tr>
+            )}
             {Number(p.penal_charge) > 0 && (
               <tr>
                 <td colSpan={5} className="border-x border-slate-400 px-1.5 py-px">

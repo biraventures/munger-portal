@@ -27,7 +27,7 @@ const inputClass =
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
 
 export default function ManageAssistantsPage() {
-  const user = useAttendanceGuard(["attendance_admin", "sanitation_officer"]);
+  const user = useAttendanceGuard(["attendance_admin", "apswmo"]);
   const isAdmin = user?.role === "attendance_admin";
 
   const [wards, setWards] = useState<AttendanceWard[]>([]);

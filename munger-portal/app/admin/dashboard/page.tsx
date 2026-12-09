@@ -24,6 +24,7 @@ import {
   UserCheck,
   ClipboardList,
   Receipt,
+  CalendarClock,
   RotateCcw,
   AlertTriangle,
   List,
@@ -38,6 +39,7 @@ import {
   Trees,
   Flame,
   Building2,
+  Globe,
 } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { MapSectionDashboard } from "@/components/building-permit/map-section-dashboard";
@@ -59,6 +61,7 @@ import {
   fetchDashboardShopApplicationsAdmin,
   fetchDashboardTradeLicenseApplicationsAdmin,
   fetchDashboardTradeLicensesIssuedAdmin,
+  fetchInstrumentCounts,
 } from "@/lib/admin-api";
 import { fetchShopAgreementRequests, fetchRentalApplications } from "@/lib/admin-shop-api";
 import { fetchTradeLicenseApplications } from "@/lib/admin-trade-license-api";
@@ -78,6 +81,8 @@ export default function AdminDashboardPage() {
   const [myDiscrepancyPendingCount, setMyDiscrepancyPendingCount] = useState<number | null>(null);
   const [solidWastePendingCount, setSolidWastePendingCount] = useState<number | null>(null);
   const [migPending, setMigPending] = useState<number | null>(null);
+  // Payment reconciliation waiting: for the Project Manager (pending), the Tax Daroga (verified by the PM), the Team Leader (both).
+  const [reconWaiting, setReconWaiting] = useState<number | null>(null);
   const [tlRemovals, setTlRemovals] = useState<number | null>(null);
   const [tlPrint, setTlPrint] = useState<{ toPrint: number; secondNotices: number; legalActionDue: number } | null>(null);
   const [ciCounts, setCiCounts] = useState<{ open: number; notice_issued: number; removals: number } | null>(null);
@@ -112,7 +117,7 @@ export default function AdminDashboardPage() {
         .catch(() => setCiCounts(null));
     }
     // Trade licence notices to print (second notices are generated here as soon as a served first notice's 14 days are over).
-    if (["tax_collector", "trade_license_nodal", "city_manager"].includes(admin.role)) {
+    if (["tax_collector", "stall_prabhari", "city_manager"].includes(admin.role)) {
       fetchTlPrintCount()
         .then(setTlPrint)
         .catch(() => setTlPrint(null));
@@ -121,6 +126,13 @@ export default function AdminDashboardPage() {
       fetchTlRemovalCount()
         .then(setTlRemovals)
         .catch(() => setTlRemovals(null));
+    }
+    if (["agency_project_manager", "agency_team_leader", "tax_daroga"].includes(admin.role)) {
+      fetchInstrumentCounts()
+        .then((c) =>
+          setReconWaiting(admin.role === "agency_project_manager" ? c.pending : admin.role === "tax_daroga" ? c.pmVerified : c.pending + c.pmVerified),
+        )
+        .catch(() => setReconWaiting(null));
     }
     if (["tax_daroga", "city_manager", "commissioner", "deputy_commissioner"].includes(admin.role)) {
       setMigOperatorLogin(false);
@@ -179,12 +191,10 @@ export default function AdminDashboardPage() {
   // Map Section Nodal Clerk: building plan permits only.
   if (admin.role === "map_section_nodal_clerk") return <MapSectionDashboard admin={admin} />;
 
-  // Stall Prabhari is scoped to the shop/rental workflow only; Trade
-  // License Nodal is scoped to trade licenses only - each should see
-  // just their own area of the dashboard, not the general
-  // property-tax tooling or each other's area.
+  // The Stall Prabhari (also the Trade Licence Nodal) is scoped to the
+  // shop/rental and trade licence workflows - not the general
+  // property-tax tooling.
   const isStallPrabhari = admin.role === "stall_prabhari";
-  const isTradeLicenseNodal = admin.role === "trade_license_nodal";
   const isAtps = admin.role === "assistant_town_planning_supervisor";
   const isAssistantArchitect = admin.role === "assistant_architect";
   // ATPS and Assistant Architect are GIS-only roles - restricted from
@@ -193,7 +203,7 @@ export default function AdminDashboardPage() {
   // Nodal who still see some cards in their own area.
   const isGisOnlyRole = isAtps || isAssistantArchitect;
   const isAgencyRole = admin.role === "agency_team_leader" || admin.role === "agency_project_manager";
-  const isRestrictedRole = isStallPrabhari || isTradeLicenseNodal || isGisOnlyRole || admin.role === "je_mechanical" || admin.role === "ae_mechanical" || admin.role === "establishment_clerk" || admin.role === "abhilekh_prabhari" || admin.role === "tax_surveyor" || admin.role === "tax_collector" || isAgencyRole;
+  const isRestrictedRole = isStallPrabhari || isGisOnlyRole || admin.role === "je_mechanical" || admin.role === "ae_mechanical" || admin.role === "establishment_clerk" || admin.role === "abhilekh_prabhari" || admin.role === "tax_surveyor" || admin.role === "tax_collector" || isAgencyRole;
   // Roles whose whole job is one narrow task (streetlight mechanical
   // engineers, the Establishment Clerk, the Tax Surveyor, the Tax
   // Collector) - shouldn't see property/shop/trade-license sections
@@ -212,7 +222,7 @@ export default function AdminDashboardPage() {
   // rather than showing an empty section.
   const isMutationChainRole = admin.role === "tax_daroga" || admin.role === "mutation_nodal_clerk" || admin.role === "deputy_commissioner" || isCommissioner;
   // The Tax Surveyor gives the field report on mutations assigned to him (migration 140); the City Manager approves
-  // changes of use (Tax Daroga -> City Manager -> Deputy Commissioner).
+  // changes of use and is the last desk for every mutation (Tax Daroga -> ... -> City Manager).
   const showMutationApprovals = isMutationChainRole || admin.role === "tax_surveyor" || admin.role === "city_manager";
   const showCancellationRequests = !isRestrictedRole;
   const showBulkDemandNotices = !isRestrictedRole;
@@ -230,7 +240,8 @@ export default function AdminDashboardPage() {
   const showAgencyNotices = admin.role === "agency_team_leader";
   const showDuesReport = ["agency_team_leader", "agency_project_manager", "tax_daroga", "city_manager", "deputy_commissioner", "commissioner"].includes(admin.role);
   const showBulkReceipts = ["tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role);
-  const showInstrumentReconciliation = ["agency_project_manager", "tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role);
+  // (The agency's Project Manager / Team Leader find it in their Monitoring group.)
+  const showInstrumentReconciliation = ["tax_daroga", "commissioner", "deputy_commissioner", "city_manager"].includes(admin.role);
   const showUnsurveyedHouseEntry = admin.role === "tax_collector";
   // Old Records (MIG) approvals: Tax Daroga / City Manager act at their step (red when records wait), Commissioner / DMC see all.
   const showMigApprovals = ["tax_daroga", "city_manager", "commissioner", "deputy_commissioner"].includes(admin.role);
@@ -274,7 +285,7 @@ export default function AdminDashboardPage() {
   const showKhatianUpload = admin.role === "abhilekh_prabhari";
   const showKhatianReview = ["deputy_commissioner", "commissioner", "city_manager"].includes(admin.role);
   const showTlSurvey = admin.role === "tax_collector";
-  const showTlNotices = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "trade_license_nodal"].includes(admin.role);
+  const showTlNotices = ["tax_collector", "city_manager", "deputy_commissioner", "commissioner", "stall_prabhari"].includes(admin.role);
   const isStreetlightReporterRole =
     admin.role === "tax_daroga" || admin.role === "tax_surveyor" || admin.role === "tax_collector" || admin.role === "stall_prabhari" ||
     admin.role === "commissioner" || admin.role === "deputy_commissioner" || admin.role === "city_manager";
@@ -291,20 +302,23 @@ export default function AdminDashboardPage() {
     showPropertyWiseReport || showDisputedHoldings || showHoldingImportReview || showBulkReceipts || showInstrumentReconciliation ||
     showAgencyPropertyReports || showCollectedHoldings || showDuesReport || showSurveyorAssignments || showStaffKyc || showHistoricalPayments;
 
-  const showShopAgreementApprovals = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showShopRentalApplications = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showShopRentalPreferences = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showShopRateReport = !isTradeLicenseNodal && !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopAgreementApprovals = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopRentalApplications = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopRentalPreferences = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showShopRateReport = !isGisOnlyRole && !isNarrowlyScopedRole;
   const showShopsPendingPublication = canApproveShopPublication;
   const showShopEditApprovals = canApproveShopPublication;
-  const showShopAgreementDocumentRequests = canApproveShopPublication;
+  // Shop agreements are approved directly by the Municipal Commissioner (the Stall Prabhari sees what is waiting).
+  const showShopAgreementDocumentRequests = admin.role === "commissioner" || admin.role === "stall_prabhari";
   const showDemandReceiptActions = canApproveDemandActions;
   const showBulkUploadShops = isCommissioner;
   const showManageShops = isCommissioner;
   const showShopInspection = admin.role === "city_manager" || admin.role === "deputy_commissioner";
   const showShopWiseReport = admin.role === "commissioner" || admin.role === "city_manager";
   const showShopFlags = isStallPrabhari;
+  const showShopAgreementDocuments = ["commissioner", "city_manager", "deputy_commissioner", "stall_prabhari"].includes(admin.role);
   const shopGroupVisible =
+    showShopAgreementDocuments ||
     showShopAgreementApprovals ||
     showShopRentalApplications ||
     showShopRentalPreferences ||
@@ -319,8 +333,9 @@ export default function AdminDashboardPage() {
     showBulkUploadShops ||
     showManageShops;
 
-  const showTradeLicenseApplications = !isStallPrabhari && !isGisOnlyRole && !isNarrowlyScopedRole;
-  const showTradeLicenseReporting = !isStallPrabhari && !isGisOnlyRole && !isNarrowlyScopedRole;
+  // The Stall Prabhari is also the Trade Licence Nodal.
+  const showTradeLicenseApplications = !isGisOnlyRole && !isNarrowlyScopedRole;
+  const showTradeLicenseReporting = !isGisOnlyRole && !isNarrowlyScopedRole;
   const tradeLicenseGroupVisible = showTradeLicenseApplications || showTradeLicenseReporting;
 
   const showOperators = !isRestrictedRole;
@@ -353,6 +368,36 @@ export default function AdminDashboardPage() {
     return pendingCount && pendingCount > 0 ? pendingIconWrapClass : iconWrapClass;
   }
 
+  // The MIG Surveyor only surveys old (MIG) holdings, in any ward: just that work on the dashboard.
+  if (admin.role === "mig_surveyor") {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <AdminHeader admin={admin} />
+        <main className="mx-auto max-w-5xl px-6 py-10">
+          <h1 className="mb-1 text-2xl font-semibold text-slate-900">Welcome, {admin.displayName}</h1>
+          <p className="mb-8 text-sm text-slate-500">Signed in as {ADMIN_ROLE_LABELS[admin.role]}.</p>
+          <ProgressReportCard role={admin.role} />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <Link href="/admin/old-records" className={cardClass}>
+              <span className={iconWrapClass}>
+                <ClipboardList className="h-6 w-6" strokeWidth={1.8} />
+              </span>
+              <h3 className="mb-1.5 text-base font-semibold text-slate-900">Old Records (MIG) - Survey</h3>
+              <p className="text-sm text-slate-500">Find the approved old records of any ward, survey the holding and add its full details.</p>
+            </Link>
+            <Link href="/admin/my-discrepancy-reports" className={cardClass}>
+              <span className={iconWrapClass}>
+                <ClipboardCheck className="h-6 w-6" strokeWidth={1.8} />
+              </span>
+              <h3 className="mb-1.5 text-base font-semibold text-slate-900">My MIG Entries</h3>
+              <p className="text-sm text-slate-500">The details you entered and where each one is - correct and resubmit any sent back to you.</p>
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50">
       <AdminHeader admin={admin} />
@@ -374,7 +419,7 @@ export default function AdminDashboardPage() {
             fetchShopApplications={fetchDashboardShopApplicationsAdmin}
             fetchTradeLicenseApplications={fetchDashboardTradeLicenseApplicationsAdmin}
             fetchTradeLicensesIssued={fetchDashboardTradeLicensesIssuedAdmin}
-            visibleTabs={isStallPrabhari ? ["shops", "shopApplications"] : isTradeLicenseNodal ? ["tradeLicenseApplications", "tradeLicensesIssued"] : undefined}
+            visibleTabs={isStallPrabhari ? ["shops", "shopApplications", "tradeLicenseApplications", "tradeLicensesIssued"] : undefined}
           />
         )}
 
@@ -406,6 +451,55 @@ export default function AdminDashboardPage() {
           </>
         )}
 
+        {isAgencyRole && (
+          <>
+            <h2 className={groupHeadingClass}>Monitoring</h2>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <DashboardGroup
+                id="agency-monitoring"
+                title="Monitoring"
+                description="Discrepancy reports, new holding requests, MIG holdings, trade licence applications, notices and payment reconciliation - with their status."
+                icon={<ClipboardCheck className="h-6 w-6" strokeWidth={1.8} />}
+                highlight={(reconWaiting ?? 0) > 0}
+              >
+                <Link href="/admin/instrument-reconciliation" className={deskCardClass(reconWaiting)}>
+                  <span className={deskIconWrapClass(reconWaiting)}>
+                    <Landmark className="h-6 w-6" strokeWidth={1.8} />
+                  </span>
+                  <h3 className="mb-1.5 text-base font-semibold text-slate-900">
+                    Payment Reconciliation{reconWaiting ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{reconWaiting}</span> : null}
+                  </h3>
+                  <p className="text-sm text-slate-500">
+                    {admin.role === "agency_project_manager"
+                      ? "Card, UPI, online banking, cheque and DD collections waiting for you to verify the bank credit."
+                      : "Card, UPI, online banking, cheque and DD collections still to be reconciled (Project Manager, then Tax Daroga)."}
+                  </p>
+                </Link>
+                {[
+                  ["/admin/property-discrepancy-requests", "Property Discrepancies", "Every discrepancy reported and where it is in the approval chain.", AlertTriangle],
+                  ["/admin/new-holding-requests", "New Holding Requests", "Public requests for new holdings and their status.", Home],
+                  ["/admin/mig-records", "Old Records (MIG)", "Old holdings at each step - operator, Tax Daroga, City Manager, field entry - with counts.", ClipboardList],
+                  ["/admin/trade-license-requests", "Trade Licence Applications", "Applications and their status (ID numbers masked).", FileText],
+                  ["/admin/collection-issues", "Collection Issue Notices", "Collection issues reported, notices issued and their status.", FileWarning],
+                  ["/admin/tl-notices", "Trade Licence Notices", "Trade licence notices issued, receiving copies and their status.", FileWarning],
+                  ["/admin/notice-reports", "Demand Notice Reports", "Demand notices generated, served and outstanding.", FileWarning],
+                ].map(([href, title, text, Icon]) => {
+                  const I = Icon as typeof Home;
+                  return (
+                    <Link key={href as string} href={href as string} className={cardClass}>
+                      <span className={iconWrapClass}>
+                        <I className="h-6 w-6" strokeWidth={1.8} />
+                      </span>
+                      <h3 className="mb-1.5 text-base font-semibold text-slate-900">{title as string}</h3>
+                      <p className="text-sm text-slate-500">{text as string}</p>
+                    </Link>
+                  );
+                })}
+              </DashboardGroup>
+            </div>
+          </>
+        )}
+
         {showTlNotices && (
           <>
             <h2 className={groupHeadingClass}>Trade Licence Field Check</h2>
@@ -420,7 +514,7 @@ export default function AdminDashboardPage() {
                     <p className="text-sm text-slate-500">Record a business visit - licence photo if it has one, otherwise a 14-day notice is generated.</p>
                   </Link>
                 )}
-                {(showTlSurvey || admin.role === "trade_license_nodal" || admin.role === "city_manager") && (
+                {(showTlSurvey || admin.role === "stall_prabhari" || admin.role === "city_manager") && (
                   <Link href="/admin/tl-notices-print" className={deskCardClass(tlPrint?.toPrint ?? null)}>
                     <span className={deskIconWrapClass(tlPrint?.toPrint ?? null)}>
                       <Printer className="h-6 w-6" strokeWidth={1.8} />
@@ -431,7 +525,9 @@ export default function AdminDashboardPage() {
                         ? `${tlPrint.toPrint} notice(s) to print${tlPrint.secondNotices ? `, incl. ${tlPrint.secondNotices} automatic second notice(s)` : ""}.`
                         : showTlSurvey
                           ? "End-of-day printing of today's notices and automatic second notices, for signature."
-                          : "Print the Tax Collectors' notices and automatic second notices - signed by you."}
+                          : admin.role === "city_manager"
+                            ? "Print the Tax Collectors' notices and automatic second notices - signed by you."
+                            : "Print the Tax Collectors' notices and automatic second notices - put up for the City Manager's signature."}
                       {tlPrint?.legalActionDue ? ` ${tlPrint.legalActionDue} business(es) due for legal action.` : ""}
                     </p>
                   </Link>
@@ -481,6 +577,34 @@ export default function AdminDashboardPage() {
                 </Link>
               )}
 
+              {(admin.role === "tax_daroga" || admin.role === "commissioner") && (
+                <Link href="/admin/payment-date-corrections" className={cardClass}>
+                  <span className={iconWrapClass}>
+                    <CalendarClock className="h-6 w-6" strokeWidth={1.8} />
+                  </span>
+                  <h3 className="mb-1.5 text-base font-semibold text-slate-900">Payment Corrections</h3>
+                  <p className="text-sm text-slate-500">
+                    {admin.role === "tax_daroga"
+                      ? "Receipts with a wrong date, or without the year paid for: send the correction for the Commissioner's approval."
+                      : "Approve corrections of recorded payments - a wrong date, or the year paid for - asked for by the Tax Daroga."}
+                  </p>
+                </Link>
+              )}
+
+              {showHistoricalPayments && (
+                <Link href="/admin/old-tax-receipts" className={cardClass}>
+                  <span className={iconWrapClass}>
+                    <Receipt className="h-6 w-6" strokeWidth={1.8} />
+                  </span>
+                  <h3 className="mb-1.5 text-base font-semibold text-slate-900">Old Tax Bills</h3>
+                  <p className="text-sm text-slate-500">
+                    {admin.role === "tax_daroga"
+                      ? "Tax paid earlier on a bill never entered here: enter the bill (number, date, years, then ARV, amount) and settle those years."
+                      : "Old tax bills entered by the Tax Daroga - bills paid earlier that settled years on a holding."}
+                  </p>
+                </Link>
+              )}
+
               <DashboardGroup id="mutation" title="Mutation" description="Mutation approvals, online mutation applications and new holding requests." icon={<FileClock className="h-6 w-6" strokeWidth={1.8} />} highlight={(myStagePendingCount ?? 0) > 0 || (actsOnNewHolding && (newHoldingWaiting ?? 0) > 0)}>
                 {showMutationApprovals && (
                   <Link href="/admin/change-requests" className={deskCardClass(myStagePendingCount)}>
@@ -521,7 +645,7 @@ export default function AdminDashboardPage() {
                 )}
               </DashboardGroup>
 
-              <DashboardGroup id="collection" title="Collection" description="Field collection receipts, payment reconciliation, collection &amp; field reports, collection issues and holdings collected on a day." icon={<Landmark className="h-6 w-6" strokeWidth={1.8} />} highlight={showCollectionIssues && (ciDesk ?? 0) > 0}>
+              <DashboardGroup id="collection" title="Collection" description="Field collection receipts, payment reconciliation, collection &amp; field reports, collection issues and holdings collected on a day." icon={<Landmark className="h-6 w-6" strokeWidth={1.8} />} highlight={(showCollectionIssues && (ciDesk ?? 0) > 0) || (showInstrumentReconciliation && (reconWaiting ?? 0) > 0)}>
                 {showBulkReceipts && (
                   <Link href="/admin/bulk-receipts" className={cardClass}>
                     <span className={iconWrapClass}>
@@ -532,11 +656,13 @@ export default function AdminDashboardPage() {
                   </Link>
                 )}
                 {showInstrumentReconciliation && (
-                  <Link href="/admin/instrument-reconciliation" className={cardClass}>
-                    <span className={iconWrapClass}>
+                  <Link href="/admin/instrument-reconciliation" className={deskCardClass(reconWaiting)}>
+                    <span className={deskIconWrapClass(reconWaiting)}>
                       <Landmark className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Payment Reconciliation</h3>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">
+                      Payment Reconciliation{reconWaiting ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{reconWaiting}</span> : null}
+                    </h3>
                     <p className="text-sm text-slate-500">Reconcile card, UPI, online banking, cheque and DD collections with the bank credit, or mark them bounced.</p>
                   </Link>
                 )}
@@ -870,6 +996,15 @@ export default function AdminDashboardPage() {
                     <p className="text-sm text-slate-500">Houses recorded as missing - found on the ground but in no record. Read-only.</p>
                   </Link>
                 )}
+                {["tax_surveyor", "tax_daroga", "city_manager", "commissioner"].includes(admin.role) && (
+                  <Link href="/admin/property-survey-worklist" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <ClipboardList className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Property Survey Worklist</h3>
+                    <p className="text-sm text-slate-500">Holdings with only historical ARV, waiting for a physical survey - and those surveyed, awaiting finalisation.</p>
+                  </Link>
+                )}
               </DashboardGroup>
 
               <DashboardGroup id="staff" title="Staff &amp; Assignments" description="Collection staff documents (KYC), Tax Surveyor wards, surveyor and Tax Collector assignments." icon={<UserCheck className="h-6 w-6" strokeWidth={1.8} />} highlight={(kycPending ?? 0) > 0}>
@@ -896,8 +1031,8 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <MapIcon className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Tax Surveyor Wards</h3>
-                    <p className="text-sm text-slate-500">Give wards to Tax Surveyors - requests from a ward go to its surveyor automatically.</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Tax Surveyor &amp; MIG Surveyor Wards</h3>
+                    <p className="text-sm text-slate-500">Give wards to Tax Surveyors (requests from a ward go to its surveyor automatically) and to MIG Surveyors.</p>
                   </Link>
                 )}
                 {showSurveyorAssignments && (
@@ -950,8 +1085,12 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <FileClock className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreement Document Approvals</h3>
-                    <p className="text-sm text-slate-500">Review uploaded/changed agreement PDFs waiting on your stage.</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreement Approvals</h3>
+                    <p className="text-sm text-slate-500">
+                      {admin.role === "commissioner"
+                        ? "Agreements uploaded by the Stall Prabhari - approve to save them permanently."
+                        : "Agreements you uploaded that are waiting for the Municipal Commissioner."}
+                    </p>
                   </Link>
                 )}
                 {showShopsPendingPublication && (
@@ -1017,7 +1156,7 @@ export default function AdminDashboardPage() {
                 )}
               </DashboardGroup>
 
-              <DashboardGroup id="shop-records" title="Shop Records" description="Shop inspection, shop-wise report, flagged shops, bulk upload and manage shops." icon={<ShoppingBag className="h-6 w-6" strokeWidth={1.8} />} highlight={false}>
+              <DashboardGroup id="shop-records" title="Shop Records" description="Shop inspection, shop-wise report, rent notices, agreement documents, flagged shops, bulk upload and manage shops." icon={<ShoppingBag className="h-6 w-6" strokeWidth={1.8} />} highlight={false}>
                 {showShopInspection && (
                   <Link href="/admin/shop-inspection" className={cardClass}>
                     <span className={iconWrapClass}>
@@ -1034,6 +1173,32 @@ export default function AdminDashboardPage() {
                     </span>
                     <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop-wise Report</h3>
                     <p className="text-sm text-slate-500">Every shop, filterable by market - open one for full details, agreement history, and to flag issues.</p>
+                  </Link>
+                )}
+                {showShopAgreementDocuments && (
+                  <Link href="/admin/shop-rent-notices" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <Receipt className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Rent Notices</h3>
+                    <p className="text-sm text-slate-500">
+                      {admin.role === "stall_prabhari"
+                        ? "Market-wise: issue rent notices, print (with receiving copy), record the service and follow-up notices."
+                        : "Market-wise rent notices issued by the Stall Prabhari and how their service went."}
+                    </p>
+                  </Link>
+                )}
+                {showShopAgreementDocuments && (
+                  <Link href="/admin/shop-agreement-documents" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <FileClock className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Shop Agreements</h3>
+                    <p className="text-sm text-slate-500">
+                      {admin.role === "stall_prabhari"
+                        ? "Upload agreements (number, date, PDF) and see every agreement saved for each shop."
+                        : "Every agreement saved for each shop, and those waiting for approval."}
+                    </p>
                   </Link>
                 )}
                 {showShopFlags && (
@@ -1219,6 +1384,15 @@ export default function AdminDashboardPage() {
                     <p className="text-sm text-slate-500">Activate or deactivate Tax Daroga, Tax Collector, and other officer logins.</p>
                   </Link>
                 )}
+                {isCommissioner && (
+                  <Link href="/admin/website-content" className={cardClass}>
+                    <span className={iconWrapClass}>
+                      <Globe className="h-6 w-6" strokeWidth={1.8} />
+                    </span>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Website Content</h3>
+                    <p className="text-sm text-slate-500">Dignitaries&apos; photos on the home page, the photo gallery of events, and links to other government websites.</p>
+                  </Link>
+                )}
                 {showWhosWho && (
                   <Link href="/whos-who-manager?as=admin" className={cardClass}>
                     <span className={iconWrapClass}>
@@ -1305,8 +1479,8 @@ export default function AdminDashboardPage() {
                     <span className={iconWrapClass}>
                       <ClipboardCheck className="h-6 w-6" strokeWidth={1.8} />
                     </span>
-                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Building Plan Permits</h3>
-                    <p className="text-sm text-slate-500">Online building plan applications - site reports, scrutiny, fee, approval and permits issued (view).</p>
+                    <h3 className="mb-1.5 text-base font-semibold text-slate-900">Building Plan Permits (earlier applications)</h3>
+                    <p className="text-sm text-slate-500">Offline - new applications are now on the departmental portal. Applications made here earlier: process, approve and view.</p>
                   </Link>
                 )}
               </DashboardGroup>

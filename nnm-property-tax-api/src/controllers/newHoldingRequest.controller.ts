@@ -10,7 +10,6 @@ import {
   assignRequest,
   createDraft,
   darogaForward,
-  dmcForward,
   documentFileForStaff,
   draftDocuments,
   getRequestForStaff,
@@ -255,11 +254,6 @@ export const postDarogaForward = asyncHandler(async (req: Request, res: Response
   res.status(200).json({ ok: true });
 });
 
-/** POST /:id/dmc-forward - DMC. */
-export const postDmcForward = asyncHandler(async (req: Request, res: Response) => {
-  await dmcForward(id(req), body(z.object({ remarks: remarks("Write your comments.") }), req).remarks, viewer(req));
-  res.status(200).json({ ok: true });
-});
 
 /** POST /:id/send-back - DMC / Commissioner: back to the Tax Daroga. */
 export const postSendBack = asyncHandler(async (req: Request, res: Response) => {

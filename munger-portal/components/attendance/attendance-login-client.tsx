@@ -15,7 +15,7 @@ export function AttendanceLoginClient() {
     } else if (user.role === "driver_supervisor") {
       router.push("/attendance/drivers");
     } else {
-      // sanitation_officer, sanitation_prabhari, attendance_admin, and
+      // apswmo, sanitation_prabhari, attendance_admin, and
       // every other role with its own set of dashboard cards.
       router.push("/attendance/dashboard");
     }

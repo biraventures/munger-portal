@@ -5,6 +5,7 @@ import { AlertCircle, Loader2, Search, Store } from "lucide-react";
 import { AdminHeader } from "@/components/admin-header";
 import { useAdminGuard } from "@/lib/use-admin-guard";
 import { fetchAllShopsForAdmin, type ShopSummaryForAllotment } from "@/lib/admin-shop-api";
+import { MarketSummaryTable } from "@/components/shop-rent-notice/market-summary";
 
 const ALLOWED_ROLES = ["commissioner", "city_manager"];
 
@@ -82,6 +83,8 @@ export default function ShopWiseReportPage() {
           Every shop, filterable by market. Click a shop to open its full report - details, agreement history, and
           change log - in a new window, where you can also flag something for Stall Prabhari.
         </p>
+
+        <MarketSummaryTable />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row">
           <div className="flex flex-1 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2.5">

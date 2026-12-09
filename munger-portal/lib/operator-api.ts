@@ -577,8 +577,9 @@ export interface PropertySurveyListEntry {
   survey_date: string | null;
 }
 
-export async function fetchPropertySurveyList(status: "to_be_surveyed" | "surveyed"): Promise<PropertySurveyListEntry[]> {
-  const token = getOperatorToken();
+/** `token`: an admin's token (Tax Daroga / City Manager / Commissioner); the operator's by default. */
+export async function fetchPropertySurveyList(status: "to_be_surveyed" | "surveyed", adminToken?: string | null): Promise<PropertySurveyListEntry[]> {
+  const token = adminToken ?? getOperatorToken();
   if (!token) throw new Error("Not logged in - please log in again.");
   const res = await fetch(`${API_BASE_URL}/properties/survey-list?status=${status}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -588,8 +589,14 @@ export async function fetchPropertySurveyList(status: "to_be_surveyed" | "survey
   return data.properties;
 }
 
-export async function recordPropertySurvey(holdingNo: string, surveyorName: string, surveyorIdNumber: string, surveyDate: string): Promise<void> {
-  const token = getOperatorToken();
+export async function recordPropertySurvey(
+  holdingNo: string,
+  surveyorName: string,
+  surveyorIdNumber: string,
+  surveyDate: string,
+  adminToken?: string | null,
+): Promise<void> {
+  const token = adminToken ?? getOperatorToken();
   if (!token) throw new Error("Not logged in - please log in again.");
   const res = await fetch(`${API_BASE_URL}/properties/${encodeURIComponent(holdingNo)}/survey`, {
     method: "PATCH",

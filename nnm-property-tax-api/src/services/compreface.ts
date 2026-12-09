@@ -68,8 +68,8 @@ function toResult(f: any): FaceResult {
 }
 
 /** Adds a photo as an example of a subject. Returns CompreFace's image id. */
-export async function addExample(subject: string, image: Buffer): Promise<string> {
-  const data = await call("POST", `/api/v1/recognition/faces?subject=${encodeURIComponent(subject)}&det_prob_threshold=${DET_PROB}`, image);
+export async function addExample(subject: string, image: Buffer, detProb = DET_PROB): Promise<string> {
+  const data = await call("POST", `/api/v1/recognition/faces?subject=${encodeURIComponent(subject)}&det_prob_threshold=${detProb}`, image);
   if (data?.noFace || !data?.image_id) throw ApiError.badRequest("No clear face found in the photo. Take it again in good light, face filling the frame.");
   return String(data.image_id);
 }
@@ -85,6 +85,15 @@ export async function recognizeTop(image: Buffer): Promise<{ subject: string; si
   const data = await call("POST", `/api/v1/recognition/recognize?limit=1&prediction_count=1&det_prob_threshold=${DET_PROB}`, image);
   const s = faces(data)[0]?.subjects?.[0];
   return s?.subject ? { subject: String(s.subject), similarity: Number(s.similarity) } : null;
+}
+
+/** Removes one stored example (a frame not good enough to keep). */
+export async function deleteExample(imageId: string): Promise<void> {
+  try {
+    await call("DELETE", `/api/v1/recognition/faces/${encodeURIComponent(imageId)}`);
+  } catch (err) {
+    console.error(`[face] could not delete example ${imageId}:`, (err as Error).message);
+  }
 }
 
 export async function deleteSubject(subject: string): Promise<void> {

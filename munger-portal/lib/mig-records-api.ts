@@ -76,7 +76,7 @@ export interface MigRecord {
   takenUpAt: string | null;
   setAsideReason: string | null;
   events: { at: string; action: string; by: string; note: string | null }[];
-  entry: { status: "pending" | "reverted"; stage: string; by: string } | null;
+  entry: { status: "pending" | "reverted"; stage: string; by: string; id: number | null; byUsername: string | null } | null;
 }
 
 export interface MigTotals {
@@ -90,6 +90,15 @@ export interface MigTotals {
   /** Awaiting this login's step (and of them, without a problem to correct). */
   mine: number;
   mine_ready: number;
+  /** Awaiting approval with warnings only (nothing blocking) - all steps / this login's step. */
+  pending_warning: number;
+  mine_warning: number;
+  /** Awaiting approval whose old PID is also on another record / holding. */
+  pending_pid: number;
+  /** With no problem at all (no error, no warning, no PID clash), in the chosen ward (and step) - for the Commissioner. */
+  clean_scope: number;
+  /** The same, awaiting this login's step, in the chosen ward. */
+  mine_clean_scope: number;
   approved: number;
   taken_up: number;
   finalized: number;
@@ -110,6 +119,8 @@ export interface MigWardCount {
   at_tax_daroga: number;
   at_city_manager: number;
   blocking: number;
+  warning: number;
+  clean: number;
   approved: number;
   taken_up: number;
   finalized: number;
@@ -124,6 +135,22 @@ export interface MigList {
   isCommissioner: boolean;
   /** Per ward: awaiting this login, with each step, to correct, approved, being entered, final. */
   wardCounts: MigWardCount[];
+  /** Desk-wise pending work (of the chosen ward). */
+  desks: Record<
+    | "operator"
+    | "tax_daroga"
+    | "city_manager"
+    | "to_enter"
+    | "entry_not_submitted"
+    | "entry_tax_surveyor"
+    | "entry_tax_daroga"
+    | "entry_city_manager"
+    | "entry_dmc"
+    | "entry_commissioner"
+    | "entry_sent_back"
+    | "finalized",
+    number
+  >;
 }
 export const fetchAllMigRecords = (f: { status?: string; stage?: string; ward?: string; issues?: string; q?: string; page?: number }) =>
   call<MigList>(`/mig-records?${qs(f)}`);
@@ -142,8 +169,8 @@ export interface MigRecordEdit {
 }
 export const editMigRecord = (id: number, e: MigRecordEdit) =>
   call<{ ok: true }>(`/mig-records/${id}`, { method: "PUT", body: JSON.stringify(e) }, "Could not save");
-export const advanceMigRecords = (sel: { ids?: number[]; allMine?: { ward?: string } }) =>
-  call<{ forwarded: number; approved: number; skippedBlocking: number }>(
+export const advanceMigRecords = (sel: { ids?: number[]; allMine?: { ward?: string; stage?: string; cleanOnly?: boolean } }) =>
+  call<{ forwarded: number; approved: number; skippedBlocking: number; skippedWarning: number }>(
     "/mig-records/advance",
     { method: "POST", body: JSON.stringify(sel) },
     "Could not save",
@@ -162,7 +189,7 @@ export const deleteLegacyHoldings = (confirm: string) =>
   call<{ deleted: number }>("/admin/mig-records/legacy/delete", { method: "POST", body: JSON.stringify({ confirm }) }, "Could not delete");
 
 // ---------- field staff ----------
-export const fetchFieldMigRecords = (f: { show?: string; ward?: string; q?: string; page?: number }) =>
+export const fetchFieldMigRecords = (f: { show?: string; ward?: string; q?: string; page?: number; printList?: "1" }) =>
   call<{ records: MigRecord[]; total: number; page: number; pageSize: number; wards: string[]; canAddDetails: boolean }>(
     `/admin/old-records?${qs(f)}`,
   );

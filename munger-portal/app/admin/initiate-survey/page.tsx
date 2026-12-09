@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSurveyDraft } from "@/lib/survey-draft-api";
+import { basicSurveyProblems } from "@/lib/survey-completeness";
+import { ForwardChecklist, SaveStatus, SavedSurveysList } from "@/components/admin/survey-draft-ui";
 import { floorChangeProblem, isUseChange } from "@/components/floor-change-box";
 import { fileToBase64 } from "@/components/admin/discrepancy-capture-section";
 import { shrinkPhotoFile } from "@/lib/upload-limits";
@@ -38,6 +41,11 @@ export default function InitiateSurveyPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState<{ applied: boolean } | null>(null);
+  // Saved as it goes; forwarded when complete.
+  const survey = useSurveyDraft("resurvey");
+  const hydrated = useRef(false);
+  const [resumedFrom, setResumedFrom] = useState<string | null>(null);
+  const [listKey, setListKey] = useState(0);
 
   useEffect(() => {
     fetchFormOptions()
@@ -45,29 +53,37 @@ export default function InitiateSurveyPage() {
       .catch(() => setFormOptions(null));
   }, []);
 
-  async function handleSearch() {
-    if (!holdingNo.trim()) return;
+  async function handleSearch(value: string = holdingNo) {
+    if (!value.trim()) return;
+    hydrated.current = false;
+    await survey.flush();
+    survey.reset();
+    setResumedFrom(null);
+    setChangeReference("");
     setSearching(true);
     setSearchError(null);
     setFound(false);
     setSuccess(null);
     try {
-      const result = await fetchFullPropertyAdmin(holdingNo.trim());
+      const result = await fetchFullPropertyAdmin(value.trim());
       if (!result.found || !result.property) {
         // No existing holding under this number - the survey creates it fresh.
         setIsNewHolding(true);
         setTaxPaidTillYear(null);
         setForm(blankAdminPropertyForm());
         setFound(true);
+        await resumeDraft(value, blankAdminPropertyForm());
         return;
       }
       setIsNewHolding(false);
       setTaxPaidTillYear((result.property.tax_paid_till_year as string | null) ?? null);
       const loaded = propertyFormFromExisting(result.property, result.floors ?? []);
       setForm(loaded);
-      setOriginalFloors(loaded.floors);
+      // Only floors actually on record (a holding with none gets a blank row to fill - a new floor, not a removed one).
+      setOriginalFloors((result.floors ?? []).length > 0 ? loaded.floors : []);
       setPremisesPhoto(null);
       setFound(true);
+      await resumeDraft(value, loaded);
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : "Search failed.");
     } finally {
@@ -75,7 +91,46 @@ export default function InitiateSurveyPage() {
     }
   }
 
+  /** Picks up this officer's saved survey of the holding (or starts one). */
+  async function resumeDraft(value: string, base: AdminPropertyFormState) {
+    try {
+      const d = await survey.start(value.trim());
+      const saved = d.formData as { form?: Partial<AdminPropertyFormState>; notes?: string };
+      if (saved.form) {
+        setForm({ ...base, ...saved.form });
+        setChangeReference(String(saved.notes ?? ""));
+        setResumedFrom(d.updatedAt);
+      }
+      const premises = await survey.loadPhoto(d, "premises").catch(() => null);
+      if (premises) setPremisesPhoto(premises);
+    } catch {
+      // Saving as you go is unavailable just now: the survey can still be filled in and forwarded in one go.
+    }
+    hydrated.current = true;
+  }
+
+  useEffect(() => {
+    if (!found || !hydrated.current || !survey.draft) return;
+    survey.saveForm({ form, notes: changeReference });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- save on a change of what was entered only
+  }, [form, changeReference]);
+
+  const needsPremisesPhoto = found && !isNewHolding && isUseChange(originalFloors, form.floors, form.floorChange);
+  const problems: string[] = [];
+  if (found) {
+    if (!isNewHolding && !changeReference.trim()) problems.push("Resurvey notes");
+    problems.push(...basicSurveyProblems(form));
+    const fp = isNewHolding ? null : floorChangeProblem(originalFloors, form.floors, form.floorChange);
+    if (fp) problems.push(fp);
+    if (needsPremisesPhoto && !premisesPhoto)
+      problems.push("Photo of the premises (needed for a change of use or a back-dated floor change)");
+  }
+
   async function handleSubmit() {
+    if (problems.length) {
+      setSubmitError(problems[0]!);
+      return;
+    }
     if (!isNewHolding && !changeReference.trim()) {
       setSubmitError("Describe what the resurvey found/corrected.");
       return;
@@ -103,6 +158,8 @@ export default function InitiateSurveyPage() {
         }
       }
       const result = await savePropertyAdmin(holdingNo.trim(), payload);
+      await survey.markForwarded();
+      setListKey((k) => k + 1);
       setSuccess({ applied: result.applied });
       setFound(false);
       setHoldingNo("");
@@ -157,6 +214,17 @@ export default function InitiateSurveyPage() {
           </div>
         )}
 
+        {!found && (
+          <SavedSurveysList
+            kind="resurvey"
+            refreshKey={listKey}
+            onOpen={(h) => {
+              setHoldingNo(h);
+              handleSearch(h);
+            }}
+          />
+        )}
+
         <div className="mb-6 flex items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex-1">
             <label className="mb-1 block text-xs font-medium text-slate-500">Holding number</label>
@@ -169,7 +237,7 @@ export default function InitiateSurveyPage() {
             />
           </div>
           <button
-            onClick={handleSearch}
+            onClick={() => handleSearch()}
             disabled={searching || !holdingNo.trim()}
             className="inline-flex items-center gap-1.5 rounded-md bg-nnm-blue px-5 py-2.5 text-sm font-semibold text-white hover:bg-nnm-blue-dark disabled:opacity-60"
           >
@@ -187,6 +255,7 @@ export default function InitiateSurveyPage() {
 
         {found && (
           <div className="space-y-6">
+            {survey.draft && <SaveStatus state={survey.state} savedAt={survey.savedAt} error={survey.error} resumedFrom={resumedFrom} />}
             <div className="rounded-xl border border-slate-200 bg-white p-6">
               <p className="mb-4 text-sm text-slate-600">
                 {isNewHolding ? (
@@ -197,7 +266,6 @@ export default function InitiateSurveyPage() {
               </p>
               {!isNewHolding && (
                 <>
-                  <p className="mb-4 text-xs text-slate-500">Tax paid till year: {taxPaidTillYear ?? "-"}</p>
                   <label className="mb-1 block text-xs font-medium text-slate-600">Resurvey notes (required)</label>
                   <textarea
                     value={changeReference}
@@ -221,7 +289,16 @@ export default function InitiateSurveyPage() {
                 solidWasteChargeTypes={formOptions?.solidWasteChargeTypes ?? []}
                 originalFloors={isNewHolding ? undefined : originalFloors}
                 premisesPhoto={premisesPhoto}
-                onPremisesPhoto={async (f) => setPremisesPhoto(f ? await shrinkPhotoFile(f) : null)}
+                onPremisesPhoto={async (f) => {
+                  const file = f ? await shrinkPhotoFile(f) : null;
+                  setPremisesPhoto(file);
+                  void survey.savePhoto("premises", file);
+                }}
+                taxPaidTill={{
+                  recorded: isNewHolding ? null : taxPaidTillYear,
+                  editable: isNewHolding || !taxPaidTillYear,
+                  hint: !taxPaidTillYear ? "Not on record - choose it if known." : undefined,
+                }}
               />
             </div>
 
@@ -232,12 +309,13 @@ export default function InitiateSurveyPage() {
               </div>
             )}
 
+            <ForwardChecklist problems={problems} />
             <button
               onClick={handleSubmit}
-              disabled={submitting}
+              disabled={submitting || problems.length > 0}
               className="w-full rounded-md bg-nnm-blue px-4 py-3 text-sm font-semibold text-white hover:bg-nnm-blue-dark disabled:opacity-60"
             >
-              {submitting ? "Submitting…" : isNewHolding ? "Create Holding" : "Submit Resurvey"}
+              {submitting ? "Forwarding…" : isNewHolding ? "Create Holding" : "Forward Resurvey"}
             </button>
           </div>
         )}
