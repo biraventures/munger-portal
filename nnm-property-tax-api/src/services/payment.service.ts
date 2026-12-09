@@ -30,6 +30,7 @@ import { assertActualMatchesDemand, reconciliationRule, validatePaymentDetails }
 import { assertNoNoticeOnHold, assertNoOnlinePaymentInFlight } from "./noticeHold.service";
 import type { DemandNoticeResult } from "../types/demandNotice.types";
 import type { FrozenFloorBreakdown } from "../types/property.types";
+import { successfulPaymentAcknowledgementSms } from "./sms.service";
 
 function formatDocNumber(n: string | number, type: "Payment" | "Demand", date: Date): string {
   const dd = String(date.getDate()).padStart(2, "0");
@@ -149,14 +150,14 @@ export async function getReceiptForReprint(receiptNo: string): Promise<Printable
     instrument:
       txn.instrument_no || txn.bank_name || txn.card_last4 || txn.card_holder_name
         ? {
-            no: txn.instrument_no,
-            date: txn.instrument_date ? `${String(txn.instrument_date.getDate()).padStart(2, "0")}-${String(txn.instrument_date.getMonth() + 1).padStart(2, "0")}-${txn.instrument_date.getFullYear()}` : null,
-            bank: txn.bank_name,
-            branch: txn.branch_name,
-            cardType: txn.card_type,
-            cardHolderName: txn.card_holder_name,
-            cardLast4: txn.card_last4,
-          }
+          no: txn.instrument_no,
+          date: txn.instrument_date ? `${String(txn.instrument_date.getDate()).padStart(2, "0")}-${String(txn.instrument_date.getMonth() + 1).padStart(2, "0")}-${txn.instrument_date.getFullYear()}` : null,
+          bank: txn.bank_name,
+          branch: txn.branch_name,
+          cardType: txn.card_type,
+          cardHolderName: txn.card_holder_name,
+          cardLast4: txn.card_last4,
+        }
         : null,
     amountDemanded: txn.amount_demanded,
     amountReceivedActual: txn.amount_received_actual,
@@ -174,16 +175,16 @@ export async function getReceiptForReprint(receiptNo: string): Promise<Printable
     breakdown:
       txn.arv !== null
         ? {
-            // Total ARV as printed: built-up ARV plus vacant land's notional ARV (stored separately).
-            arv: (Number(txn.arv) + Number(txn.vacant_arv ?? 0)).toFixed(2),
-            vacantArv: txn.vacant_arv,
-            currentYearTaxNet: txn.current_year_tax_net!,
-            previousYearsTaxBase: txn.previous_years_tax_base!,
-            totalFineAmount: txn.total_fine_amount!,
-            otherCharges: txn.other_charges!,
-            areaRebate: txn.area_rebate,
-            areaRebateReason: txn.area_rebate_reason,
-          }
+          // Total ARV as printed: built-up ARV plus vacant land's notional ARV (stored separately).
+          arv: (Number(txn.arv) + Number(txn.vacant_arv ?? 0)).toFixed(2),
+          vacantArv: txn.vacant_arv,
+          currentYearTaxNet: txn.current_year_tax_net!,
+          previousYearsTaxBase: txn.previous_years_tax_base!,
+          totalFineAmount: txn.total_fine_amount!,
+          otherCharges: txn.other_charges!,
+          areaRebate: txn.area_rebate,
+          areaRebateReason: txn.area_rebate_reason,
+        }
         : null,
     arrearStagesPaid: txn.arrear_stages_paid ?? [],
     legacyArrearPeriodsPaid: txn.arrear_periods_paid,
@@ -212,9 +213,9 @@ async function originalReceipt(txn: TransactionRow): Promise<PrintableReceiptHis
     !txn.cancelled && reconciliationRule(txn.payment_mode) === "hold" && (txn.reconcile_status === "pending" || txn.reconcile_status === "pm_verified");
   const declared = txn.online_declaration_accepted_at
     ? new Date(txn.online_declaration_accepted_at)
-        .toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
-        .replace(/\//g, "-")
-        .replace(",", "")
+      .toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+      .replace(/\//g, "-")
+      .replace(",", "")
     : null;
   const live = { provisional, reconcileStatus: txn.reconcile_status, onlineDeclarationAcceptedAt: declared };
 
@@ -252,14 +253,14 @@ async function originalReceipt(txn: TransactionRow): Promise<PrintableReceiptHis
     instrument:
       txn.instrument_no || txn.bank_name || txn.card_last4 || txn.card_holder_name
         ? {
-            no: txn.instrument_no,
-            date: txn.instrument_date ? dmy(txn.instrument_date) : null,
-            bank: txn.bank_name,
-            branch: txn.branch_name,
-            cardType: txn.card_type,
-            cardHolderName: txn.card_holder_name,
-            cardLast4: txn.card_last4,
-          }
+          no: txn.instrument_no,
+          date: txn.instrument_date ? dmy(txn.instrument_date) : null,
+          bank: txn.bank_name,
+          branch: txn.branch_name,
+          cardType: txn.card_type,
+          cardHolderName: txn.card_holder_name,
+          cardLast4: txn.card_last4,
+        }
         : null,
     amountDemanded: num(txn.amount_demanded ?? notice.total_amount_demanded).toFixed(2),
     amountReceivedActual: num(txn.amount_received_actual ?? txn.amount_received).toFixed(2),
@@ -271,27 +272,27 @@ async function originalReceipt(txn: TransactionRow): Promise<PrintableReceiptHis
     taxCalc: snap.taxCalc,
     totals: isPart
       ? {
-          yearWiseArrears: num(notice.previous_years_tax_base).toFixed(2),
-          currentTax: "0.00",
-          rebate: "0.00",
-          penalty: num(notice.total_fine_amount).toFixed(2),
-          outstandingDemand: num(notice.previous_years_tax_base).toFixed(2),
-          currentTaxLateFee: "0.00",
-          currentTaxRebate: "0.00",
-          currentTotal: "0.00",
-          grandTotal: amount.toFixed(2),
-        }
+        yearWiseArrears: num(notice.previous_years_tax_base).toFixed(2),
+        currentTax: "0.00",
+        rebate: "0.00",
+        penalty: num(notice.total_fine_amount).toFixed(2),
+        outstandingDemand: num(notice.previous_years_tax_base).toFixed(2),
+        currentTaxLateFee: "0.00",
+        currentTaxRebate: "0.00",
+        currentTotal: "0.00",
+        grandTotal: amount.toFixed(2),
+      }
       : {
-          yearWiseArrears: num(t.yearWiseArrears).toFixed(2),
-          currentTax: calc.currentTax,
-          rebate: calc.rebate,
-          penalty: num(t.penalty).toFixed(2),
-          outstandingDemand: num(t.yearWiseArrears).toFixed(2),
-          currentTaxLateFee: num(t.totalFineAmount).toFixed(2),
-          currentTaxRebate: num(t.currentTaxRebate).toFixed(2),
-          currentTotal: currentTotal.toFixed(2),
-          grandTotal: amount.toFixed(2),
-        },
+        yearWiseArrears: num(t.yearWiseArrears).toFixed(2),
+        currentTax: calc.currentTax,
+        rebate: calc.rebate,
+        penalty: num(t.penalty).toFixed(2),
+        outstandingDemand: num(t.yearWiseArrears).toFixed(2),
+        currentTaxLateFee: num(t.totalFineAmount).toFixed(2),
+        currentTaxRebate: num(t.currentTaxRebate).toFixed(2),
+        currentTotal: currentTotal.toFixed(2),
+        grandTotal: amount.toFixed(2),
+      },
     ...live,
   };
 }
@@ -330,20 +331,20 @@ export async function getReceiptData(receiptNo: string): Promise<PaymentResult> 
   const instrument: InstrumentView | null =
     txn.instrument_no || txn.bank_name || txn.card_last4 || txn.card_holder_name
       ? {
-          no: txn.instrument_no,
-          date: txn.instrument_date
-            ? formatYmdToDmy(
-                typeof txn.instrument_date === "string"
-                  ? txn.instrument_date
-                  : (txn.instrument_date as Date).toISOString().slice(0, 10),
-              )
-            : null,
-          bank: txn.bank_name,
-          branch: txn.branch_name,
-          cardType: txn.card_type,
-          cardHolderName: txn.card_holder_name,
-          cardLast4: txn.card_last4,
-        }
+        no: txn.instrument_no,
+        date: txn.instrument_date
+          ? formatYmdToDmy(
+            typeof txn.instrument_date === "string"
+              ? txn.instrument_date
+              : (txn.instrument_date as Date).toISOString().slice(0, 10),
+          )
+          : null,
+        bank: txn.bank_name,
+        branch: txn.branch_name,
+        cardType: txn.card_type,
+        cardHolderName: txn.card_holder_name,
+        cardLast4: txn.card_last4,
+      }
       : null;
 
   return {
@@ -371,17 +372,17 @@ export async function getReceiptData(receiptNo: string): Promise<PaymentResult> 
     fieldCollection: txn.collected_by_role === "tax_collector",
     onlineDeclarationAcceptedAt: txn.online_declaration_accepted_at
       ? new Date(txn.online_declaration_accepted_at)
-          .toLocaleString("en-IN", {
-            timeZone: "Asia/Kolkata",
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          })
-          .replace(/\//g, "-")
-          .replace(",", "")
+        .toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })
+        .replace(/\//g, "-")
+        .replace(",", "")
       : null,
     arrearStagesPaid: txn.arrear_stages_paid ?? [],
     property: { ...property, solid_waste_charge: solidWasteCharge.toFixed(2) } as unknown as Record<string, unknown>,
@@ -390,33 +391,33 @@ export async function getReceiptData(receiptNo: string): Promise<PaymentResult> 
     totals:
       isPart && notice
         ? {
-            yearWiseArrears: num(notice.previous_years_tax_base).toFixed(2),
-            currentTax: "0.00",
-            rebate: "0.00",
-            penalty: num(notice.total_fine_amount).toFixed(2),
-            outstandingDemand: num(notice.previous_years_tax_base).toFixed(2),
-            currentTaxLateFee: "0.00",
-            currentTaxRebate: "0.00",
-            currentTotal: "0.00",
-            grandTotal: amountReceivedNum.toFixed(2),
-          }
+          yearWiseArrears: num(notice.previous_years_tax_base).toFixed(2),
+          currentTax: "0.00",
+          rebate: "0.00",
+          penalty: num(notice.total_fine_amount).toFixed(2),
+          outstandingDemand: num(notice.previous_years_tax_base).toFixed(2),
+          currentTaxLateFee: "0.00",
+          currentTaxRebate: "0.00",
+          currentTotal: "0.00",
+          grandTotal: amountReceivedNum.toFixed(2),
+        }
         : {
-            yearWiseArrears: txn.previous_years_tax_base
-              ? num(txn.previous_years_tax_base).toFixed(2)
-              : arrearsBefore.totalPending.toFixed(2),
-            currentTax: calc.currentTax,
-            rebate: calc.rebate,
-            penalty: txn.total_fine_amount
-              ? num(txn.total_fine_amount).toFixed(2)
-              : arrearsBefore.penalty.toFixed(2),
-            outstandingDemand: txn.previous_years_tax_base
-              ? num(txn.previous_years_tax_base).toFixed(2)
-              : arrearsBefore.totalPending.toFixed(2),
-            currentTaxLateFee: timing.lateFee.toFixed(2),
-            currentTaxRebate: timing.rebate.toFixed(2),
-            currentTotal: timing.net.toFixed(2),
-            grandTotal: amountReceivedNum.toFixed(2),
-          },
+          yearWiseArrears: txn.previous_years_tax_base
+            ? num(txn.previous_years_tax_base).toFixed(2)
+            : arrearsBefore.totalPending.toFixed(2),
+          currentTax: calc.currentTax,
+          rebate: calc.rebate,
+          penalty: txn.total_fine_amount
+            ? num(txn.total_fine_amount).toFixed(2)
+            : arrearsBefore.penalty.toFixed(2),
+          outstandingDemand: txn.previous_years_tax_base
+            ? num(txn.previous_years_tax_base).toFixed(2)
+            : arrearsBefore.totalPending.toFixed(2),
+          currentTaxLateFee: timing.lateFee.toFixed(2),
+          currentTaxRebate: timing.rebate.toFixed(2),
+          currentTotal: timing.net.toFixed(2),
+          grandTotal: amountReceivedNum.toFixed(2),
+        },
   };
 }
 
@@ -800,14 +801,14 @@ export async function submitPayment(
     tvDate: tvDate ? formatYmdToDmy(tvDate) : null,
     instrument: hasDetails
       ? {
-          no: details.instrumentNo,
-          date: details.instrumentDate ? formatYmdToDmy(details.instrumentDate) : null,
-          bank: details.bankName,
-          branch: details.branchName,
-          cardType: details.cardType,
-          cardHolderName: details.cardHolderName,
-          cardLast4: details.cardLast4,
-        }
+        no: details.instrumentNo,
+        date: details.instrumentDate ? formatYmdToDmy(details.instrumentDate) : null,
+        bank: details.bankName,
+        branch: details.branchName,
+        cardType: details.cardType,
+        cardHolderName: details.cardHolderName,
+        cardLast4: details.cardLast4,
+      }
       : null,
     amountDemanded: amountDemanded.toFixed(2),
     amountReceivedActual: amountReceivedActual.toFixed(2),
@@ -829,27 +830,27 @@ export async function submitPayment(
     taxCalc: calc,
     totals: isPart
       ? {
-          yearWiseArrears: num(notice.previous_years_tax_base).toFixed(2),
-          currentTax: "0.00",
-          rebate: "0.00",
-          penalty: num(notice.total_fine_amount).toFixed(2),
-          outstandingDemand: num(notice.previous_years_tax_base).toFixed(2),
-          currentTaxLateFee: "0.00",
-          currentTaxRebate: "0.00",
-          currentTotal: "0.00",
-          grandTotal: amountReceived.toFixed(2),
-        }
+        yearWiseArrears: num(notice.previous_years_tax_base).toFixed(2),
+        currentTax: "0.00",
+        rebate: "0.00",
+        penalty: num(notice.total_fine_amount).toFixed(2),
+        outstandingDemand: num(notice.previous_years_tax_base).toFixed(2),
+        currentTaxLateFee: "0.00",
+        currentTaxRebate: "0.00",
+        currentTotal: "0.00",
+        grandTotal: amountReceived.toFixed(2),
+      }
       : {
-      yearWiseArrears: arrearsBefore.totalPending.toFixed(2),
-      currentTax: calc.currentTax,
-      rebate: calc.rebate,
-      penalty: arrearsBefore.penalty.toFixed(2),
-      outstandingDemand: arrearsBefore.totalPending.toFixed(2),
-      currentTaxLateFee: timing.lateFee.toFixed(2),
-      currentTaxRebate: timing.rebate.toFixed(2),
-      currentTotal: timing.net.toFixed(2),
-      grandTotal: amountReceived.toFixed(2),
-    },
+        yearWiseArrears: arrearsBefore.totalPending.toFixed(2),
+        currentTax: calc.currentTax,
+        rebate: calc.rebate,
+        penalty: arrearsBefore.penalty.toFixed(2),
+        outstandingDemand: arrearsBefore.totalPending.toFixed(2),
+        currentTaxLateFee: timing.lateFee.toFixed(2),
+        currentTaxRebate: timing.rebate.toFixed(2),
+        currentTotal: timing.net.toFixed(2),
+        grandTotal: amountReceived.toFixed(2),
+      },
   };
 
   // Frozen exactly as printed, so every reprint is identical to this original. Best-effort: the payment is committed.
@@ -860,5 +861,7 @@ export async function submitPayment(
   } catch (err) {
     console.error(`[payment] could not store the receipt snapshot of ${receiptNo}:`, err);
   }
+  await successfulPaymentAcknowledgementSms(String(property.ward), String((property as unknown as Record<string, unknown>).old_holding_no), String(holdingNo), amountReceived.toFixed(2), result?.property?.mobile_no as any);
+
   return result;
 }
