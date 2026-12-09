@@ -1,3 +1,12 @@
+// Required environment variables in .env:
+//
+// SMS_URL=https://your-sms-gateway-url
+// SMS_API_KEY=your_api_key
+// SMS_SENDER_ID=your_sender_id
+// SMS_ROUTE_ID=your_route_id
+// SMS_DLTTEMPLATE_ID=your_dlt_template_id
+// SMS_PE_ID=your_pe_id
+
 import axios from "axios"
 
 const smsUrl = process.env.SMS_URL
